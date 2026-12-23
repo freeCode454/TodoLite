@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -23,6 +23,15 @@ const HOTKEY: &str = "Ctrl+Alt+Space";
 /// a shortcut or tray click arriving before `RunEvent::Ready` still gets the
 /// restored position.
 static FIRST_SHOW_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the global shortcut was actually claimed (it can fail when another
+/// app already owns the same key combination). Exposed to the UI via
+/// `runtime_info` so the tooltip doesn't promise a hotkey that isn't working.
+static HOTKEY_REGISTERED: AtomicBool = AtomicBool::new(false);
+
+/// Debounces the tray icon's left-button-up events so a double-click counts as
+/// one toggle instead of flickering visible → hidden → visible.
+static LAST_TRAY_CLICK_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Serializes writes to todos.json (two rapid clicks can otherwise overlap).
 #[derive(Default)]
@@ -51,6 +60,21 @@ struct Todo {
 struct SavedPosition {
     x: i32,
     y: i32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadResult {
+    todos: Vec<Todo>,
+    /// Shown to the user, e.g. when a damaged file was backed up and the list
+    /// starts empty. `None` for a normal load.
+    warning: Option<String>,
+}
+
+#[derive(Serialize)]
+struct RuntimeInfo {
+    /// `Some("Ctrl+Alt+Space")` when the shortcut is active, otherwise `None`.
+    hotkey: Option<String>,
 }
 
 /* ---------- paths ---------- */
@@ -100,22 +124,66 @@ fn unix_secs() -> u64 {
 /* ---------- todos ---------- */
 
 #[tauri::command]
-fn load_todos(app: AppHandle) -> Vec<Todo> {
+fn load_todos(app: AppHandle) -> Result<LoadResult, String> {
     let Some(path) = store_path(&app) else {
-        return vec![];
+        return Err("无法定位应用数据目录".to_string());
     };
-    let Ok(raw) = fs::read_to_string(&path) else {
-        return vec![];
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            // First run (or all items deleted): nothing to read, nothing to warn about.
+            return Ok(LoadResult {
+                todos: vec![],
+                warning: None,
+            });
+        }
+        Err(err) => {
+            // Do NOT pretend the list is empty: the UI pauses saving on this
+            // error so an unreadable file is never overwritten.
+            return Err(format!("读取待办失败，已暂停保存以免覆盖原数据：{err}"));
+        }
     };
     match serde_json::from_str::<Vec<Todo>>(&raw) {
-        Ok(todos) => todos,
+        Ok(todos) => Ok(LoadResult {
+            todos,
+            warning: None,
+        }),
         Err(err) => {
             // Never silently throw a damaged file away: keep a copy next to it.
             eprintln!("[todolite] todos.json parse failed: {err}");
             let backup = path.with_file_name(format!("todos.corrupt-{}.json", unix_secs()));
-            let _ = fs::copy(&path, &backup);
-            vec![]
+            match fs::copy(&path, &backup) {
+                Ok(_) => {
+                    let backup_name = backup
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("todos.corrupt.json");
+                    Ok(LoadResult {
+                        todos: vec![],
+                        warning: Some(format!(
+                            "待办数据无法解析，已备份为 {backup_name}，当前从空列表开始"
+                        )),
+                    })
+                }
+                Err(copy_err) => {
+                    // Without a backup, saving would destroy the only copy.
+                    Err(format!(
+                        "待办数据无法解析且备份失败（{copy_err}），已暂停保存以免覆盖原文件"
+                    ))
+                }
+            }
         }
+    }
+}
+
+#[tauri::command]
+fn runtime_info() -> RuntimeInfo {
+    RuntimeInfo {
+        hotkey: if HOTKEY_REGISTERED.load(Ordering::SeqCst) {
+            Some(HOTKEY.to_string())
+        } else {
+            None
+        },
     }
 }
 
@@ -338,11 +406,34 @@ fn toggle_from_tray(app: &AppHandle) {
 
 /* ---------- tray icon ---------- */
 
-fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+fn tray_left_click(app: &AppHandle) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let last = LAST_TRAY_CLICK_MS.load(Ordering::SeqCst);
+    if now.saturating_sub(last) < 350 {
+        return;
+    }
+    LAST_TRAY_CLICK_MS.store(now, Ordering::SeqCst);
+    toggle_from_tray(app);
+}
+
+fn setup_tray(app: &tauri::App, hotkey_ok: bool) -> tauri::Result<()> {
+    let toggle_label = if hotkey_ok {
+        format!("显示 / 隐藏（{HOTKEY}）")
+    } else {
+        "显示 / 隐藏".to_string()
+    };
+    let tooltip = if hotkey_ok {
+        format!("TodoLite · 今日待办（{HOTKEY} 呼出）")
+    } else {
+        "TodoLite · 今日待办".to_string()
+    };
     let toggle_item = MenuItem::with_id(
         app,
         "toggle",
-        format!("显示 / 隐藏（{HOTKEY}）"),
+        toggle_label,
         true,
         None::<&str>,
     )?;
@@ -353,7 +444,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id("todolite-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip(format!("TodoLite · 今日待办（{HOTKEY} 呼出）"));
+        .tooltip(tooltip);
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
@@ -374,7 +465,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 ..
             } = event
             {
-                toggle_from_tray(tray.app_handle());
+                tray_left_click(tray.app_handle());
             }
         })
         .build(app)?;
@@ -395,24 +486,27 @@ fn main() {
             load_todos,
             save_todos,
             export_todos,
-            reveal_export
+            reveal_export,
+            runtime_info
         ])
         .setup(|app| {
-            setup_tray(app)?;
-
-            match app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
+            let hotkey_ok = match app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
                 if event.state() == ShortcutState::Pressed {
                     toggle_from_shortcut(app);
                 }
             }) {
-                Ok(()) => eprintln!(
-                    "[todolite] global shortcut {HOTKEY} registered={}",
-                    app.global_shortcut().is_registered(HOTKEY)
-                ),
-                Err(err) => {
-                    eprintln!("[todolite] could not register global shortcut {HOTKEY}: {err}")
+                Ok(()) => {
+                    HOTKEY_REGISTERED.store(true, Ordering::SeqCst);
+                    true
                 }
-            }
+                Err(err) => {
+                    eprintln!("[todolite] could not register global shortcut {HOTKEY}: {err}");
+                    false
+                }
+            };
+            eprintln!("[todolite] global shortcut {HOTKEY} registered={hotkey_ok}");
+
+            setup_tray(app, hotkey_ok)?;
 
             let win = app
                 .get_webview_window("main")

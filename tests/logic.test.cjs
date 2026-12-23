@@ -136,6 +136,16 @@ test("toggleTodo marks daily tasks with today's key and clears it when undone", 
   assert.equal(task.doneOn, null);
 });
 
+test("toggleTodo treats a daily task finished on an earlier day as pending today", () => {
+  const task = daily({ done: true, doneOn: "2026-12-22" });
+  L.toggleTodo(task, DAY1);
+  assert.equal(task.done, true);
+  assert.equal(task.doneOn, DAY1);
+  L.toggleTodo(task, DAY1);
+  assert.equal(task.done, false);
+  assert.equal(task.doneOn, null);
+});
+
 test("toggleTodo on a one-off never records doneOn", () => {
   const task = single();
   L.toggleTodo(task, DAY1);

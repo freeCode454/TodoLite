@@ -60,7 +60,10 @@
   /** Toggle a todo for today. Daily tasks only remember the day they were last completed. */
   function toggleTodo(todo, todayKey) {
     if (isDaily(todo)) {
-      todo.done = !todo.done;
+      // Derive "done today" from the recorded day rather than the raw flag, so a
+      // stale done=true from yesterday can never be toggled into a false "done".
+      const doneToday = todo.doneOn === todayKey;
+      todo.done = !doneToday;
       todo.doneOn = todo.done ? todayKey : null;
     } else {
       todo.done = !todo.done;

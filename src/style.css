@@ -452,6 +452,7 @@ body.ready .shell {
 }
 
 .item:hover .actions,
+.item:focus-within .actions,
 .item.pinned .actions {
   opacity: 1;
 }

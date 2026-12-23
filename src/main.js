@@ -42,6 +42,8 @@
   let lastExportPath = null;
   let toastTimer = null;
   let lastSaveErrorAt = 0;
+  // 读取失败时置为 true：宁可本次修改不落盘，也不覆盖没读出来的原文件。
+  let persistenceBlocked = false;
 
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -49,6 +51,9 @@
   /* ---------- 轻提示 ---------- */
   function hideToast() {
     toastEl.classList.remove("show");
+    // 隐藏后不能再让 Tab 聚焦到「打开位置」并触发 Explorer。
+    toastActionEl.hidden = true;
+    toastActionEl.onclick = null;
     clearTimeout(toastTimer);
     toastTimer = null;
   }
@@ -73,21 +78,51 @@
   async function load() {
     if (invoke) {
       try {
-        return (await invoke("load_todos")) || [];
+        const result = await invoke("load_todos");
+        // 兼容旧版返回裸数组的情况
+        if (Array.isArray(result)) {
+          return { todos: result, warning: null, failed: false };
+        }
+        return {
+          todos: Array.isArray(result?.todos) ? result.todos : [],
+          warning: result?.warning || null,
+          failed: false,
+        };
       } catch (err) {
         console.error("load_todos failed:", err);
-        return [];
+        return {
+          todos: [],
+          warning: null,
+          failed: true,
+          error: String(err?.message ?? err),
+        };
       }
     }
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return {
+        todos: JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"),
+        warning: null,
+        failed: false,
+      };
     } catch {
-      return [];
+      return {
+        todos: [],
+        warning: "浏览器本地数据无法解析，已从空列表开始",
+        failed: false,
+      };
     }
   }
 
   async function save() {
     if (invoke) {
+      if (persistenceBlocked) {
+        const now = Date.now();
+        if (now - lastSaveErrorAt > 8000) {
+          lastSaveErrorAt = now;
+          showToast("待办数据尚未成功读取，本次修改未保存", { duration: 5000 });
+        }
+        return;
+      }
       try {
         await invoke("save_todos", { todos });
       } catch (err) {
@@ -151,8 +186,12 @@
     }
     check.setAttribute("aria-label", check.title);
     check.addEventListener("click", () => {
-      // 如果刚好跨天，先让今天的重置生效；这次点击针对的是昨天的界面，丢掉它。
-      if (ensureToday({ notify: true })) return;
+      const wasDone = t.done;
+      const dateChanged = ensureToday({ notify: true });
+      // 刚跨天时界面还是昨天的：昨天显示已完成的每日任务今天已自动变回
+      // 待完成，这次「取消勾选」的意图已经达成，不需要再翻回已完成。
+      if (dateChanged && wasDone && daily) return;
+      // 其余情况把点击应用到今天：未完成 → 今天完成；单次已完成 → 取消完成。
       logic.toggleTodo(t, todayKey);
       commit();
     });
@@ -176,7 +215,7 @@
     pin.setAttribute("aria-label", pin.title);
     pin.innerHTML = ICON_PIN;
     pin.addEventListener("click", () => {
-      if (ensureToday({ notify: true })) return;
+      ensureToday({ notify: true });
       t.pinned = !t.pinned;
       commit();
     });
@@ -294,7 +333,7 @@
   });
 
   clearBtn.addEventListener("click", () => {
-    if (ensureToday({ notify: true })) return;
+    ensureToday({ notify: true });
     const before = todos.length;
     todos = logic.clearCompleted(todos);
     const removed = before - todos.length;
@@ -335,7 +374,7 @@
       const dirName = parent.split(/[\\/]/).pop() || "";
       const where = /^downloads$/i.test(dirName)
         ? "「下载」文件夹"
-        : ` ${dirName} 文件夹`;
+        : `「${dirName || "导出"}」文件夹`;
       showToast(`已导出备份到${where}`, {
         title: lastExportPath,
         actionLabel: "打开位置",
@@ -367,7 +406,6 @@
   /* ---------- 跨天监听 ---------- */
   setInterval(() => ensureToday({ notify: true }), TICK_MS);
   window.addEventListener("focus", () => {
-    if (document.hidden) return;
     ensureToday({ notify: true });
     // 通过快捷键 / 托盘 / 再次启动把窗口唤出时，直接把光标放进输入框：
     // 呼出后第一件事敲字回车，就能记下一项。
@@ -380,27 +418,61 @@
   /* ---------- 启动 ---------- */
   async function init() {
     updateDateLabel(new Date());
-    const raw = await load();
-    todos = Array.isArray(raw)
-      ? raw.filter(
+    const loaded = await load();
+    // 加载是异步的：重新取一次日期，避免加载途中跨过零点仍用昨天的键。
+    const now = new Date();
+    todayKey = logic.dateKey(now);
+    updateDateLabel(now);
+
+    todos = Array.isArray(loaded.todos)
+      ? loaded.todos.filter(
           (t) =>
             t &&
             typeof t === "object" &&
             typeof t.id === "string" &&
             typeof t.text === "string"
-        )
+          )
       : [];
+    if (loaded.failed) persistenceBlocked = true;
 
     const dailyNeedsReset = todos.some(
       (t) => logic.isDaily(t) && (t.done || (t.doneOn && t.doneOn !== todayKey))
     );
     const changed = logic.normalizeTodos(todos, todayKey);
-    if (changed) save();
+    if (changed && !persistenceBlocked) save();
 
     render();
     document.body.classList.add("ready");
     inputEl.focus();
-    if (dailyNeedsReset) {
+
+    let hotkeyOk = true;
+    if (invoke) {
+      try {
+        const info = await invoke("runtime_info");
+        hotkeyOk = !!(info && info.hotkey);
+      } catch (err) {
+        console.error("runtime_info failed:", err);
+      }
+      if (!hotkeyOk) closeBtn.title = "隐藏到托盘";
+    }
+
+    if (loaded.failed) {
+      setTimeout(
+        () =>
+          showToast(
+            loaded.error || "读取待办失败，已暂停保存以免覆盖原数据",
+            { duration: 8000 }
+          ),
+        400
+      );
+    } else if (loaded.warning) {
+      setTimeout(() => showToast(loaded.warning, { duration: 8000 }), 400);
+    } else if (!hotkeyOk) {
+      setTimeout(
+        () => showToast("全局快捷键未注册成功，可用托盘图标呼出", { duration: 6000 }),
+        400
+      );
+    } else if (dailyNeedsReset) {
       setTimeout(
         () => showToast("新的一天，每日任务已重置", { duration: 3600 }),
         400

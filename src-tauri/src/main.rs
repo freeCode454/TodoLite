@@ -412,7 +412,10 @@ fn tray_left_click(app: &AppHandle) {
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
     let last = LAST_TRAY_CLICK_MS.load(Ordering::SeqCst);
-    if now.saturating_sub(last) < 350 {
+    // Guard against the wall clock moving backwards: only debounce when `now`
+    // is actually after the previous click, so a clock adjustment can never
+    // make the tray icon unresponsive.
+    if now >= last && now - last < 350 {
         return;
     }
     LAST_TRAY_CLICK_MS.store(now, Ordering::SeqCst);

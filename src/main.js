@@ -22,7 +22,14 @@
   const dateEl = $("#date");
   const clearBtn = $("#clear-done");
   const exportBtn = $("#export-btn");
+  const opacityBtn = $("#opacity-btn");
+  const collapseBtn = $("#collapse-btn");
   const closeBtn = $("#close-btn");
+  const capsuleEl = $("#capsule");
+  const capsuleMetaEl = $("#capsule-meta");
+  const opacityPanelEl = $("#opacity-panel");
+  const opacityRangeEl = $("#opacity-range");
+  const opacityValueEl = $("#opacity-value");
   const toastEl = $("#toast");
   const toastTextEl = $("#toast-text");
   const toastActionEl = $("#toast-action");
@@ -44,6 +51,11 @@
   let lastSaveErrorAt = 0;
   // 读取失败时置为 true：宁可本次修改不落盘，也不覆盖没读出来的原文件。
   let persistenceBlocked = false;
+  // 胶囊形态（右上角）与卡片形态（桌面底层）之间切换。
+  let capsuleMode = false;
+  let opacityPercent = 100;
+  let opacitySaveTimer = null;
+  let pendingNotice = null;
 
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -59,6 +71,11 @@
   }
 
   function showToast(text, opts = {}) {
+    // 胶囊太小，放不下提示：先记下来，展开成卡片时再显示。
+    if (capsuleMode) {
+      pendingNotice = { text, duration: opts.duration ?? 3600 };
+      return;
+    }
     toastTextEl.textContent = text;
     toastEl.title = opts.title || "";
     if (opts.actionLabel && opts.onAction) {
@@ -72,6 +89,100 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, opts.duration ?? 3600);
+  }
+
+  /* ---------- 胶囊形态 / 不透明度 ---------- */
+  function updateCapsule() {
+    const remaining = todos.filter((t) => !t.done).length;
+    const allDone = todos.length > 0 && remaining === 0;
+    capsuleEl.classList.toggle("done", allDone);
+    if (todos.length === 0) {
+      capsuleMetaEl.textContent = "还没有待办";
+    } else if (allDone) {
+      capsuleMetaEl.textContent = "全部完成";
+    } else {
+      capsuleMetaEl.textContent = `剩 ${remaining} 项`;
+    }
+    capsuleEl.setAttribute(
+      "aria-label",
+      `展开今日待办（${capsuleMetaEl.textContent}）`
+    );
+  }
+
+  function applyMode(collapsed) {
+    const next = !!collapsed;
+    if (next === capsuleMode) {
+      if (next) updateCapsule();
+      return;
+    }
+    capsuleMode = next;
+    document.body.classList.toggle("capsule-mode", capsuleMode);
+    if (capsuleMode) {
+      closeOpacityPanel();
+      hideToast();
+      updateCapsule();
+      if (document.activeElement !== capsuleEl) {
+        capsuleEl.focus({ preventScroll: true });
+      }
+    } else {
+      updateCapsule();
+      if (pendingNotice) {
+        const notice = pendingNotice;
+        pendingNotice = null;
+        showToast(notice.text, { duration: notice.duration });
+      }
+      requestAnimationFrame(() => {
+        if (!capsuleMode && document.hasFocus()) inputEl.focus();
+      });
+    }
+  }
+
+  function applyOpacity(value, opts = {}) {
+    const n = Number(value);
+    const percent = Math.min(
+      100,
+      Math.max(45, Math.round(Number.isFinite(n) ? n : 100))
+    );
+    opacityPercent = percent;
+    document.documentElement.style.setProperty(
+      "--widget-opacity",
+      String(percent / 100)
+    );
+    opacityRangeEl.value = String(percent);
+    opacityValueEl.textContent = `${percent}%`;
+    if (opts.persist) scheduleOpacitySave();
+  }
+
+  function scheduleOpacitySave() {
+    clearTimeout(opacitySaveTimer);
+    opacitySaveTimer = setTimeout(async () => {
+      if (invoke) {
+        try {
+          await invoke("set_opacity", { opacity: opacityPercent / 100 });
+        } catch (err) {
+          console.error("set_opacity failed:", err);
+          showToast("透明度保存失败", { duration: 3000 });
+        }
+      } else {
+        try {
+          localStorage.setItem("todolite.opacity", String(opacityPercent));
+        } catch {
+          /* 浏览器预览兜底，忽略存储失败 */
+        }
+      }
+    }, 220);
+  }
+
+  function openOpacityPanel() {
+    if (capsuleMode) return;
+    opacityPanelEl.hidden = false;
+    opacityBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function closeOpacityPanel() {
+    if (opacityPanelEl.hidden) return;
+    opacityPanelEl.hidden = true;
+    opacityBtn.setAttribute("aria-expanded", "false");
   }
 
   /* ---------- 持久化 ---------- */
@@ -152,7 +263,7 @@
     todayKey = key;
     updateDateLabel(now);
     const dailyNeedsReset = todos.some(
-      (t) => logic.isDaily(t) && (t.done || (t.doneOn && t.doneOn !== todayKey))
+      (t) => logic.isDaily(t) && t.done && t.doneOn !== todayKey
     );
     const changed = logic.normalizeTodos(todos, todayKey);
     render();
@@ -274,6 +385,7 @@
       if (added) added.scrollIntoView({ block: "nearest" });
       justAddedId = null;
     }
+    updateCapsule();
   }
 
   function commit() {
@@ -403,13 +515,79 @@
     if (getCurrentWindow) getCurrentWindow().close();
   });
 
+  /* ---------- 胶囊 / 不透明度交互 ---------- */
+  opacityBtn.addEventListener("click", () => {
+    if (opacityPanelEl.hidden) openOpacityPanel();
+    else closeOpacityPanel();
+  });
+  opacityRangeEl.addEventListener("input", () => {
+    applyOpacity(opacityRangeEl.value, { persist: true });
+  });
+  opacityRangeEl.addEventListener("change", () => {
+    applyOpacity(opacityRangeEl.value, { persist: true });
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (opacityPanelEl.hidden) return;
+    if (opacityPanelEl.contains(e.target) || opacityBtn.contains(e.target)) return;
+    closeOpacityPanel();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !opacityPanelEl.hidden) closeOpacityPanel();
+  });
+  collapseBtn.addEventListener("click", async () => {
+    closeOpacityPanel();
+    if (!invoke) {
+      applyMode(true);
+      return;
+    }
+    try {
+      await invoke("collapse_window");
+      if (!capsuleMode) applyMode(true);
+    } catch (err) {
+      console.error("collapse_window failed:", err);
+      showToast("收起失败，请重试", { duration: 3000 });
+    }
+  });
+  capsuleEl.addEventListener("click", async () => {
+    if (!invoke) {
+      applyMode(false);
+      return;
+    }
+    try {
+      await invoke("expand_window");
+      if (capsuleMode) applyMode(false);
+    } catch (err) {
+      console.error("expand_window failed:", err);
+    }
+  });
+  if (tauri?.event?.listen) {
+    tauri.event
+      .listen("window-mode", (event) => {
+        applyMode(event.payload === "collapsed");
+      })
+      .catch((err) => console.error("window-mode listen failed:", err));
+  }
+
   /* ---------- 跨天监听 ---------- */
   setInterval(() => ensureToday({ notify: true }), TICK_MS);
   window.addEventListener("focus", () => {
     ensureToday({ notify: true });
     // 通过快捷键 / 托盘 / 再次启动把窗口唤出时，直接把光标放进输入框：
-    // 呼出后第一件事敲字回车，就能记下一项。
+    // 呼出后第一件事敲字回车，就能记下一项。胶囊形态下聚焦胶囊本身。
+    if (capsuleMode) {
+      if (document.activeElement !== capsuleEl) {
+        capsuleEl.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (document.activeElement !== inputEl) inputEl.focus();
+  });
+  window.addEventListener("blur", () => {
+    // 失焦后窗口会退回桌面底层：收掉浮层，并让输入框/按钮失去焦点，
+    // 避免卡片明明不在前台却还留着蓝色聚焦框。
+    closeOpacityPanel();
+    const active = document.activeElement;
+    if (active && typeof active.blur === "function") active.blur();
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ensureToday({ notify: true });
@@ -435,15 +613,38 @@
       : [];
     if (loaded.failed) persistenceBlocked = true;
 
+    let uiState = { collapsed: false, opacity: 1 };
+    if (invoke) {
+      try {
+        const state = await invoke("get_ui_state");
+        if (state && typeof state === "object") uiState = state;
+      } catch (err) {
+        console.error("get_ui_state failed:", err);
+      }
+    } else {
+      try {
+        const stored = Number(localStorage.getItem("todolite.opacity"));
+        if (Number.isFinite(stored) && stored >= 45) {
+          uiState.opacity = stored / 100;
+        }
+      } catch {
+        /* 浏览器预览兜底，忽略存储读取失败 */
+      }
+    }
+    applyOpacity(Math.round((Number(uiState.opacity) || 1) * 100));
+    if (uiState.collapsed || window.innerWidth <= 240) applyMode(true);
+
     const dailyNeedsReset = todos.some(
-      (t) => logic.isDaily(t) && (t.done || (t.doneOn && t.doneOn !== todayKey))
+      (t) => logic.isDaily(t) && t.done && t.doneOn !== todayKey
     );
     const changed = logic.normalizeTodos(todos, todayKey);
     if (changed && !persistenceBlocked) save();
 
     render();
     document.body.classList.add("ready");
-    inputEl.focus();
+    // 启动时卡片安静地贴在桌面底层，不抢焦点、也不显示假聚焦的蓝框；
+    // 用户点击卡片或快捷键唤出时，window 的 focus 事件会把光标放进输入框。
+    if (!capsuleMode && document.hasFocus()) inputEl.focus();
 
     let hotkeyOk = true;
     if (invoke) {

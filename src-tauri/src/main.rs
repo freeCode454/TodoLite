@@ -9,12 +9,19 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, PhysicalPosition, Position, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Position, RunEvent, State, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const WINDOW_W: f64 = 336.0;
 const WINDOW_H: f64 = 456.0;
 const EDGE_MARGIN: f64 = 20.0;
+/// Collapsed capsule (top-right corner of the screen).
+const CAPSULE_W: f64 = 176.0;
+const CAPSULE_H: f64 = 48.0;
+const CAPSULE_MARGIN: f64 = 16.0;
+/// Opacity range accepted from the slider (45% .. 100%).
+const MIN_OPACITY: f64 = 0.45;
+const DEFAULT_OPACITY: f64 = 1.0;
 /// Global shortcut that summons / hides the card. Shown in the tray tooltip,
 /// the close button tooltip and the README.
 const HOTKEY: &str = "Ctrl+Alt+Space";
@@ -32,6 +39,11 @@ static HOTKEY_REGISTERED: AtomicBool = AtomicBool::new(false);
 /// Debounces the tray icon's left-button-up events so a double-click counts as
 /// one toggle instead of flickering visible → hidden → visible.
 static LAST_TRAY_CLICK_MS: AtomicU64 = AtomicU64::new(0);
+
+/// True while the window is the small always-on-top capsule in the top-right
+/// corner. False while it is the full card that lives at the bottom of the
+/// window stack (desktop level).
+static COLLAPSED: AtomicBool = AtomicBool::new(false);
 
 /// Serializes writes to todos.json (two rapid clicks can otherwise overlap).
 #[derive(Default)]
@@ -57,9 +69,38 @@ struct Todo {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
-struct SavedPosition {
+struct SavedWindowState {
     x: i32,
     y: i32,
+    /// The (x, y) above is the expanded card's resting position, even while
+    /// collapsed. On startup a collapsed state opens the capsule instead.
+    #[serde(default)]
+    collapsed: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+struct Settings {
+    #[serde(default = "default_opacity")]
+    opacity: f64,
+}
+
+fn default_opacity() -> f64 {
+    DEFAULT_OPACITY
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            opacity: DEFAULT_OPACITY,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiState {
+    collapsed: bool,
+    opacity: f64,
 }
 
 #[derive(Serialize)]
@@ -96,6 +137,10 @@ fn store_path(app: &AppHandle) -> Option<PathBuf> {
 
 fn window_state_path(app: &AppHandle) -> Option<PathBuf> {
     data_dir(app).map(|dir| dir.join("window.json"))
+}
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    data_dir(app).map(|dir| dir.join("settings.json"))
 }
 
 /* ---------- small file helpers ---------- */
@@ -187,6 +232,41 @@ fn runtime_info() -> RuntimeInfo {
     }
 }
 
+fn load_settings(app: &AppHandle) -> Settings {
+    let mut settings = settings_path(app)
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str::<Settings>(&raw).ok())
+        .unwrap_or_default();
+    if !settings.opacity.is_finite() {
+        settings.opacity = DEFAULT_OPACITY;
+    }
+    settings.opacity = settings.opacity.clamp(MIN_OPACITY, 1.0);
+    settings
+}
+
+/// Initial UI state for the frontend: capsule or card, plus saved opacity.
+#[tauri::command]
+fn get_ui_state(app: AppHandle) -> UiState {
+    UiState {
+        collapsed: COLLAPSED.load(Ordering::SeqCst),
+        opacity: load_settings(&app).opacity,
+    }
+}
+
+/// Persist the opacity slider value (clamped to the supported range).
+#[tauri::command]
+fn set_opacity(app: AppHandle, opacity: f64) -> Result<(), String> {
+    if !opacity.is_finite() {
+        return Err("无效的透明度数值".to_string());
+    }
+    let settings = Settings {
+        opacity: opacity.clamp(MIN_OPACITY, 1.0),
+    };
+    let path = settings_path(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
+    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    atomic_write(&path, &json).map_err(|e| format!("保存透明度失败：{e}"))
+}
+
 #[tauri::command]
 fn save_todos(app: AppHandle, todos: Vec<Todo>, lock: State<'_, SaveLock>) -> Result<(), String> {
     let _guard = lock.0.lock().map_err(|_| "save lock poisoned".to_string())?;
@@ -267,28 +347,36 @@ fn reveal_export(path: String) -> Result<(), String> {
     Ok(())
 }
 
-/* ---------- window position memory ---------- */
+/* ---------- window position / capsule state ---------- */
 
-fn saved_position(app: &AppHandle) -> Option<SavedPosition> {
+fn saved_window_state(app: &AppHandle) -> Option<SavedWindowState> {
     let path = window_state_path(app)?;
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<SavedPosition>(&raw).ok()
+    serde_json::from_str::<SavedWindowState>(&raw).ok()
 }
 
-fn save_position_file(app: &AppHandle, pos: PhysicalPosition<i32>) {
+fn save_window_state(app: &AppHandle, state: SavedWindowState) {
     let Some(path) = window_state_path(app) else {
         return;
     };
-    let json = format!("{{\n  \"x\": {},\n  \"y\": {}\n}}\n", pos.x, pos.y);
+    let json = format!(
+        "{{\n  \"x\": {},\n  \"y\": {},\n  \"collapsed\": {}\n}}\n",
+        state.x, state.y, state.collapsed
+    );
     if let Err(err) = atomic_write(&path, &json) {
-        eprintln!("[todolite] saving window position failed: {err}");
+        eprintln!("[todolite] saving window state failed: {err}");
     }
 }
 
+fn emit_window_mode(app: &AppHandle, mode: &str) {
+    let _ = app.emit("window-mode", mode);
+}
+
 /// Dedicated saver thread: after the window stops moving for ~350 ms, write
-/// the latest position once (dragging fires `Moved` continuously).
+/// the latest position once (dragging fires `Moved` continuously). Moves while
+/// collapsed are ignored: `x/y` always remember the expanded card's spot.
 fn start_position_saver(app: &AppHandle, rx: Receiver<PhysicalPosition<i32>>) {
-    let path_owner = app.clone();
+    let app_owner = app.clone();
     std::thread::spawn(move || {
         while let Ok(mut pos) = rx.recv() {
             loop {
@@ -298,15 +386,35 @@ fn start_position_saver(app: &AppHandle, rx: Receiver<PhysicalPosition<i32>>) {
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            save_position_file(&path_owner, pos);
+            if !COLLAPSED.load(Ordering::SeqCst) {
+                save_window_state(
+                    &app_owner,
+                    SavedWindowState {
+                        x: pos.x,
+                        y: pos.y,
+                        collapsed: false,
+                    },
+                );
+            }
         }
     });
 }
 
 fn save_current_position(app: &AppHandle) {
+    // Keep the expanded card's saved position untouched while collapsed.
+    if COLLAPSED.load(Ordering::SeqCst) {
+        return;
+    }
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(pos) = win.outer_position() {
-            save_position_file(app, pos);
+            save_window_state(
+                app,
+                SavedWindowState {
+                    x: pos.x,
+                    y: pos.y,
+                    collapsed: false,
+                },
+            );
         }
     }
 }
@@ -352,43 +460,220 @@ fn default_position(win: &tauri::WebviewWindow) -> Option<(i32, i32)> {
 fn apply_initial_position(win: &tauri::WebviewWindow, app: &AppHandle) {
     // 隐藏创建时窗口尺寸可能退化为最小值，显示前显式恢复
     let _ = win.set_size(tauri::LogicalSize::new(WINDOW_W, WINDOW_H));
-    let saved = saved_position(app);
+    let saved = saved_window_state(app);
     let target = saved
-        .filter(|pos| position_is_usable(win, pos.x, pos.y))
-        .map(|pos| (pos.x, pos.y))
+        .filter(|state| position_is_usable(win, state.x, state.y))
+        .map(|state| (state.x, state.y))
         .or_else(|| default_position(win));
     if let Some((x, y)) = target {
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
     }
 }
 
-/* ---------- show / hide ---------- */
-
-fn show_and_focus(app: &AppHandle) {
-    let Some(win) = app.get_webview_window("main") else {
-        return;
-    };
+/// One-time setup before the first show: decide card vs capsule and place the
+/// card at its remembered position. `COLLAPSED` is also seeded in `setup`, so
+/// `get_ui_state` is correct even if the frontend asks before `Ready`.
+fn ensure_window_state(win: &tauri::WebviewWindow, app: &AppHandle) {
     if !FIRST_SHOW_DONE.swap(true, Ordering::SeqCst) {
-        apply_initial_position(&win, app);
+        let saved = saved_window_state(app);
+        let collapsed = saved.map(|state| state.collapsed).unwrap_or(false);
+        COLLAPSED.store(collapsed, Ordering::SeqCst);
+        if !collapsed {
+            apply_initial_position(win, app);
+        }
     }
+}
+
+/// Collapsed layout: topmost pill in the top-right corner of the monitor that
+/// holds the card. The expanded position is remembered in window.json.
+fn apply_capsule_layout(win: &tauri::WebviewWindow, app: &AppHandle) {
+    let saved = saved_window_state(app);
+    // Prefer the monitor the card is actually on right now (a drag that ended
+    // less than 350 ms ago may not be in window.json yet); when starting
+    // collapsed, fall back to the monitor of the remembered card position.
+    let live_probe = if win.is_visible().unwrap_or(false) {
+        win.outer_position()
+            .ok()
+            .map(|pos| (pos.x + 10, pos.y + 10))
+    } else {
+        None
+    };
+    let saved_probe = saved.map(|state| (state.x + 10, state.y + 10));
+    let monitor = live_probe
+        .or(saved_probe)
+        .and_then(|(x, y)| win.monitor_from_point(x as f64, y as f64).ok().flatten())
+        .or_else(|| win.current_monitor().ok().flatten())
+        .or_else(|| win.primary_monitor().ok().flatten());
+
+    // Order matters: clear "bottom" before setting topmost, otherwise the
+    // bottom-off transition (HWND_NOTOPMOST) would cancel topmost again.
+    let _ = win.set_always_on_bottom(false);
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_size(tauri::LogicalSize::new(CAPSULE_W, CAPSULE_H));
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let msize = monitor.size();
+        let mpos = monitor.position();
+        let w = (CAPSULE_W * scale).round() as i32;
+        let margin = (CAPSULE_MARGIN * scale).round() as i32;
+        let x = mpos.x + msize.width as i32 - w - margin;
+        let y = mpos.y + margin;
+        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    }
+}
+
+/// Make the expanded card float above other windows for the duration of its
+/// focus. It returns to the desktop layer when focus is lost (see
+/// `WindowEvent::Focused(false)`).
+fn bring_to_front_and_focus(win: &tauri::WebviewWindow) {
+    let _ = win.set_always_on_top(false);
+    let _ = win.set_always_on_bottom(false);
     let _ = win.unminimize();
     let _ = win.show();
     let _ = win.set_focus();
 }
 
-/// Global shortcut: hide when the card is visible and focused; otherwise
-/// summon it. (If it is visible but another app has focus, pressing the
-/// shortcut brings the card back rather than unexpectedly hiding it.)
+/// Show the window without activating it, so launching the app doesn't pull
+/// focus away from whatever the user is doing. Tauri's own `show()` uses
+/// SW_SHOW (which activates), so the first show goes through Win32 directly
+/// with SW_SHOWNOACTIVATE. Later summons still use `bring_to_front_and_focus`.
+fn show_without_focus(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        if let Ok(hwnd) = win.hwnd() {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+            return;
+        }
+    }
+    let _ = win.show();
+}
+
+fn show_initial(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    ensure_window_state(&win, app);
+    if COLLAPSED.load(Ordering::SeqCst) {
+        apply_capsule_layout(&win, app);
+        show_without_focus(&win);
+    } else {
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_always_on_bottom(true);
+        show_without_focus(&win);
+        // Showing must not lift the card above other windows.
+        let _ = win.set_always_on_bottom(true);
+    }
+}
+
+fn show_capsule(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    apply_capsule_layout(&win, app);
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
+fn raise_and_focus(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    ensure_window_state(&win, app);
+    if COLLAPSED.load(Ordering::SeqCst) {
+        let _ = expand_window_inner(app);
+        return;
+    }
+    bring_to_front_and_focus(&win);
+}
+
+fn collapse_window_inner(app: &AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    ensure_window_state(&win, app);
+    if COLLAPSED.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    // Remember where the card was before moving it to the corner.
+    let pos = win.outer_position().map_err(|e| e.to_string())?;
+    save_window_state(
+        app,
+        SavedWindowState {
+            x: pos.x,
+            y: pos.y,
+            collapsed: true,
+        },
+    );
+    COLLAPSED.store(true, Ordering::SeqCst);
+    apply_capsule_layout(&win, app);
+    let _ = win.show();
+    emit_window_mode(app, "collapsed");
+    Ok(())
+}
+
+fn expand_window_inner(app: &AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    ensure_window_state(&win, app);
+    if !COLLAPSED.swap(false, Ordering::SeqCst) {
+        // Already a card: just bring it forward (shortcut / second launch).
+        bring_to_front_and_focus(&win);
+        return Ok(());
+    }
+    let _ = win.set_always_on_top(false);
+    let _ = win.set_always_on_bottom(false);
+    let _ = win.set_size(tauri::LogicalSize::new(WINDOW_W, WINDOW_H));
+    let saved = saved_window_state(app);
+    let target = saved
+        .filter(|state| position_is_usable(&win, state.x, state.y))
+        .map(|state| (state.x, state.y))
+        .or_else(|| default_position(&win));
+    if let Some((x, y)) = target {
+        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+        save_window_state(
+            app,
+            SavedWindowState {
+                x,
+                y,
+                collapsed: false,
+            },
+        );
+    }
+    bring_to_front_and_focus(&win);
+    emit_window_mode(app, "expanded");
+    Ok(())
+}
+
+#[tauri::command]
+fn collapse_window(app: AppHandle) -> Result<(), String> {
+    collapse_window_inner(&app)
+}
+
+#[tauri::command]
+fn expand_window(app: AppHandle) -> Result<(), String> {
+    expand_window_inner(&app)
+}
+
+/// Global shortcut: a collapsed capsule expands into the card; a visible and
+/// focused card hides; otherwise the card is summoned to the front.
 fn toggle_from_shortcut(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
+    if COLLAPSED.load(Ordering::SeqCst) {
+        let _ = expand_window_inner(app);
+        return;
+    }
     let visible = win.is_visible().unwrap_or(false);
     let focused = win.is_focused().unwrap_or(false);
     if visible && focused {
         let _ = win.hide();
     } else {
-        show_and_focus(app);
+        raise_and_focus(app);
     }
 }
 
@@ -399,8 +684,10 @@ fn toggle_from_tray(app: &AppHandle) {
     };
     if win.is_visible().unwrap_or(false) {
         let _ = win.hide();
+    } else if COLLAPSED.load(Ordering::SeqCst) {
+        show_capsule(app);
     } else {
-        show_and_focus(app);
+        raise_and_focus(app);
     }
 }
 
@@ -481,7 +768,7 @@ fn main() {
     let app = tauri::Builder::default()
         // Must be registered first: a second launch wakes this instance instead.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_and_focus(app);
+            raise_and_focus(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(SaveLock::default())
@@ -490,9 +777,20 @@ fn main() {
             save_todos,
             export_todos,
             reveal_export,
-            runtime_info
+            runtime_info,
+            get_ui_state,
+            set_opacity,
+            collapse_window,
+            expand_window
         ])
         .setup(|app| {
+            // Seed the mode before the frontend loads, so `get_ui_state` never
+            // reports "card" while a collapsed session is starting up.
+            let start_collapsed = saved_window_state(app.handle())
+                .map(|state| state.collapsed)
+                .unwrap_or(false);
+            COLLAPSED.store(start_collapsed, Ordering::SeqCst);
+
             let hotkey_ok = match app.global_shortcut().on_shortcut(HOTKEY, |app, _, event| {
                 if event.state() == ShortcutState::Pressed {
                     toggle_from_shortcut(app);
@@ -529,6 +827,13 @@ fn main() {
                 WindowEvent::Moved(pos) => {
                     let _ = tx.send(*pos);
                 }
+                WindowEvent::Focused(false) => {
+                    // The card only floats while it is being used; once focus
+                    // leaves, it drops back below every other window.
+                    if !COLLAPSED.load(Ordering::SeqCst) {
+                        let _ = win_for_event.set_always_on_bottom(true);
+                    }
+                }
                 _ => {}
             });
 
@@ -538,7 +843,7 @@ fn main() {
         .expect("error while building TodoLite");
 
     app.run(|app_handle, event| match event {
-        RunEvent::Ready => show_and_focus(app_handle),
+        RunEvent::Ready => show_initial(app_handle),
         RunEvent::ExitRequested { .. } | RunEvent::Exit => save_current_position(app_handle),
         _ => {}
     });

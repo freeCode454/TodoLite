@@ -14,17 +14,45 @@
             <h1 data-tauri-drag-region>今日待办</h1>
             <span id="date" class="date" data-tauri-drag-region></span>
           </div>
-          <button
-            id="close-btn"
-            class="icon-btn"
-            type="button"
-            title="隐藏到托盘（Ctrl+Alt+Space 可再次呼出）"
-            aria-label="隐藏到托盘"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
+          <div class="topbar-actions">
+            <button
+              id="opacity-btn"
+              class="icon-btn"
+              type="button"
+              title="调整窗口不透明度"
+              aria-label="调整窗口不透明度"
+              aria-expanded="false"
+              aria-controls="opacity-panel"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button
+              id="collapse-btn"
+              class="icon-btn"
+              type="button"
+              title="收起为右上角胶囊"
+              aria-label="收起为右上角胶囊"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="8" width="19" height="8" rx="4" />
+                <circle cx="7" cy="12" r="1.15" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button
+              id="close-btn"
+              class="icon-btn"
+              type="button"
+              title="隐藏到托盘（Ctrl+Alt+Space 可再次呼出）"
+              aria-label="隐藏到托盘"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </header>
 
         <form id="add-form" class="add-row" autocomplete="off">
@@ -115,6 +143,42 @@
             </button>
           </div>
         </footer>
+      </div>
+
+      <button
+        id="capsule"
+        class="capsule"
+        type="button"
+        title="展开今日待办"
+        aria-label="展开今日待办"
+      >
+        <span class="capsule-dot" aria-hidden="true"></span>
+        <span class="capsule-title">今日待办</span>
+        <span id="capsule-meta" class="capsule-meta">还没有待办</span>
+        <svg class="capsule-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      <div id="opacity-panel" class="opacity-panel" role="group" aria-label="窗口外观设置" hidden>
+        <div class="opacity-head">
+          <span class="opacity-title">窗口不透明度</span>
+          <span id="opacity-value" class="opacity-value">100%</span>
+        </div>
+        <input
+          id="opacity-range"
+          class="opacity-range"
+          type="range"
+          min="45"
+          max="100"
+          step="1"
+          value="100"
+          aria-label="窗口不透明度"
+        />
+        <div class="opacity-hint">
+          <span>更透明</span>
+          <span>更清晰</span>
+        </div>
       </div>
 
       <div id="toast" class="toast">

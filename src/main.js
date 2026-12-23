@@ -30,6 +30,7 @@
   const opacityPanelEl = $("#opacity-panel");
   const opacityRangeEl = $("#opacity-range");
   const opacityValueEl = $("#opacity-value");
+  const autostartToggle = $("#autostart-toggle");
   const toastEl = $("#toast");
   const toastTextEl = $("#toast-text");
   const toastActionEl = $("#toast-action");
@@ -150,27 +151,45 @@
     );
     opacityRangeEl.value = String(percent);
     opacityValueEl.textContent = `${percent}%`;
-    if (opts.persist) scheduleOpacitySave();
+    if (opts.persist) {
+      // 立即在 localStorage 镜像一份，再立刻异步写入 settings.json。
+      try {
+        localStorage.setItem("todolite.opacity", String(percent));
+      } catch {
+        /* 浏览器预览兜底，忽略存储失败 */
+      }
+      scheduleOpacitySave();
+    }
+  }
+
+  async function persistOpacity() {
+    clearTimeout(opacitySaveTimer);
+    opacitySaveTimer = null;
+    const percent = opacityPercent;
+    try {
+      localStorage.setItem("todolite.opacity", String(percent));
+    } catch {
+      /* 浏览器预览兜底，忽略存储失败 */
+    }
+    if (!invoke) return;
+    try {
+      await invoke("set_opacity", { opacity: percent / 100 });
+    } catch (err) {
+      console.error("set_opacity failed:", err);
+      showToast("透明度保存失败", { duration: 3000 });
+    }
   }
 
   function scheduleOpacitySave() {
     clearTimeout(opacitySaveTimer);
-    opacitySaveTimer = setTimeout(async () => {
-      if (invoke) {
-        try {
-          await invoke("set_opacity", { opacity: opacityPercent / 100 });
-        } catch (err) {
-          console.error("set_opacity failed:", err);
-          showToast("透明度保存失败", { duration: 3000 });
-        }
-      } else {
-        try {
-          localStorage.setItem("todolite.opacity", String(opacityPercent));
-        } catch {
-          /* 浏览器预览兜底，忽略存储失败 */
-        }
-      }
-    }, 220);
+    opacitySaveTimer = setTimeout(persistOpacity, 150);
+  }
+
+  function flushOpacitySave() {
+    if (!opacitySaveTimer) return;
+    clearTimeout(opacitySaveTimer);
+    opacitySaveTimer = null;
+    persistOpacity();
   }
 
   function openOpacityPanel() {
@@ -525,6 +544,27 @@
   });
   opacityRangeEl.addEventListener("change", () => {
     applyOpacity(opacityRangeEl.value, { persist: true });
+    // 松开滑块的那一刻立即落盘，不等防抖，避免随后马上退出丢失设置。
+    persistOpacity();
+  });
+  autostartToggle.addEventListener("change", async () => {
+    const desired = autostartToggle.checked;
+    autostartToggle.disabled = true;
+    try {
+      if (invoke) {
+        await invoke("set_autostart", { enabled: desired });
+      } else {
+        localStorage.setItem("todolite.autostart", String(desired));
+      }
+    } catch (err) {
+      console.error("set_autostart failed:", err);
+      autostartToggle.checked = !desired;
+      showToast(`设置开机自启失败：${err?.message ?? err}`, {
+        duration: 4000,
+      });
+    } finally {
+      autostartToggle.disabled = false;
+    }
   });
   document.addEventListener("pointerdown", (e) => {
     if (opacityPanelEl.hidden) return;
@@ -585,10 +625,12 @@
   window.addEventListener("blur", () => {
     // 失焦后窗口会退回桌面底层：收掉浮层，并让输入框/按钮失去焦点，
     // 避免卡片明明不在前台却还留着蓝色聚焦框。
+    flushOpacitySave();
     closeOpacityPanel();
     const active = document.activeElement;
     if (active && typeof active.blur === "function") active.blur();
   });
+  window.addEventListener("pagehide", flushOpacitySave);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ensureToday({ notify: true });
   });
@@ -613,25 +655,40 @@
       : [];
     if (loaded.failed) persistenceBlocked = true;
 
-    let uiState = { collapsed: false, opacity: 1 };
+    let storedOpacity = NaN;
+    let storedAutostart = null;
+    try {
+      storedOpacity = Number(localStorage.getItem("todolite.opacity"));
+      storedAutostart = localStorage.getItem("todolite.autostart");
+    } catch {
+      /* 浏览器预览兜底，忽略存储读取失败 */
+    }
+    const hasStoredOpacity =
+      Number.isFinite(storedOpacity) && storedOpacity >= 45 && storedOpacity <= 100;
+
+    let uiState = {
+      collapsed: false,
+      opacity: hasStoredOpacity ? storedOpacity / 100 : 1,
+      opacitySaved: false,
+      autostart: storedAutostart !== "false",
+    };
     if (invoke) {
       try {
         const state = await invoke("get_ui_state");
-        if (state && typeof state === "object") uiState = state;
+        if (state && typeof state === "object") uiState = { ...uiState, ...state };
       } catch (err) {
         console.error("get_ui_state failed:", err);
       }
-    } else {
-      try {
-        const stored = Number(localStorage.getItem("todolite.opacity"));
-        if (Number.isFinite(stored) && stored >= 45) {
-          uiState.opacity = stored / 100;
-        }
-      } catch {
-        /* 浏览器预览兜底，忽略存储读取失败 */
-      }
     }
-    applyOpacity(Math.round((Number(uiState.opacity) || 1) * 100));
+    let startOpacity = Number(uiState.opacity);
+    if (!Number.isFinite(startOpacity) || startOpacity <= 0) startOpacity = 1;
+    // settings.json 丢失或损坏时，用 localStorage 镜像兜底，并立即补写回设置文件。
+    if (!uiState.opacitySaved && hasStoredOpacity) {
+      startOpacity = storedOpacity / 100;
+    }
+    applyOpacity(Math.round(startOpacity * 100));
+    if (invoke && !uiState.opacitySaved && hasStoredOpacity) persistOpacity();
+    autostartToggle.checked = uiState.autostart !== false;
     if (uiState.collapsed || window.innerWidth <= 240) applyMode(true);
 
     const dailyNeedsReset = todos.some(

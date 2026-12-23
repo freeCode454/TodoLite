@@ -1,43 +1,48 @@
 :root {
-  --card-bg: rgba(255, 255, 255, 0.93);
-  --card-border: rgba(255, 255, 255, 0.75);
-  --text: #1f2430;
-  --muted: #8b93a7;
-  --faint: #b6bccb;
-  --accent: #4f6df5;
-  --accent-soft: rgba(79, 109, 245, 0.12);
-  --line: rgba(31, 41, 71, 0.07);
-  --input-bg: rgba(31, 41, 71, 0.055);
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(255, 255, 255, 0.72);
+  --text: #1c1c1c;
+  --muted: #7d7d7d;
+  --faint: #b4b4b4;
+  --accent: #454545;
+  --accent-soft: rgba(0, 0, 0, 0.07);
+  --line: rgba(0, 0, 0, 0.07);
+  --input-bg: rgba(0, 0, 0, 0.05);
   --input-focus: #ffffff;
-  --hover: rgba(31, 41, 71, 0.05);
-  --danger: #e5484d;
-  --daily: #0d9470;
-  --daily-soft: rgba(13, 148, 112, 0.13);
-  --toast-bg: rgba(30, 34, 48, 0.96);
+  --hover: rgba(0, 0, 0, 0.045);
+  --btn-bg: #222222;
+  --btn-fg: #ffffff;
+  --check-on: #2b2b2b;
+  --check-fg: #ffffff;
+  --toast-bg: rgba(24, 24, 24, 0.95);
+  --toast-fg: #f5f5f5;
   --panel-bg: #ffffff;
-  --panel-border: rgba(31, 41, 71, 0.08);
+  --panel-border: rgba(0, 0, 0, 0.08);
   --widget-opacity: 1;
-  --shadow: 0 10px 30px rgba(31, 41, 71, 0.18), 0 1px 3px rgba(31, 41, 71, 0.08);
+  --morph-ms: 260ms;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --card-bg: rgba(28, 30, 38, 0.92);
+    --card-bg: rgba(30, 30, 30, 0.93);
     --card-border: rgba(255, 255, 255, 0.08);
-    --text: #eef0f6;
-    --muted: #8e95a8;
-    --faint: #5c6377;
-    --accent: #6c85ff;
-    --accent-soft: rgba(108, 133, 255, 0.18);
+    --text: #ececec;
+    --muted: #9b9b9b;
+    --faint: #5f5f5f;
+    --accent: #cfcfcf;
+    --accent-soft: rgba(255, 255, 255, 0.1);
     --line: rgba(255, 255, 255, 0.07);
     --input-bg: rgba(255, 255, 255, 0.07);
     --input-focus: rgba(255, 255, 255, 0.1);
     --hover: rgba(255, 255, 255, 0.06);
-    --danger: #ff6b6f;
-    --daily: #4fd1ad;
-    --daily-soft: rgba(79, 209, 173, 0.15);
-    --toast-bg: rgba(16, 18, 26, 0.97);
-    --panel-bg: #232634;
+    --btn-bg: #e8e8e8;
+    --btn-fg: #1b1b1b;
+    --check-on: #dcdcdc;
+    --check-fg: #1b1b1b;
+    --toast-bg: rgba(12, 12, 12, 0.96);
+    --toast-fg: #f5f5f5;
+    --panel-bg: #242424;
     --panel-border: rgba(255, 255, 255, 0.09);
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
   }
@@ -83,7 +88,9 @@ body.ready .shell {
   box-shadow: var(--shadow);
   overflow: hidden;
   opacity: var(--widget-opacity, 1);
-  transition: opacity 0.15s ease;
+  transform-origin: top right;
+  transition: opacity 0.22s ease, transform var(--morph-ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: opacity, transform;
 }
 
 /* ---------- 顶部栏 ---------- */
@@ -92,7 +99,7 @@ body.ready .shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 12px 4px 18px;
+  padding: 12px 10px 3px 16px;
   cursor: grab;
 }
 
@@ -103,19 +110,24 @@ body.ready .shell {
 .title-wrap {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
 
+/* 黑白、常规字重：主标题与「每日必做」保持同样的字号与样式 */
 .topbar h1 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+  line-height: 1.3;
+  color: var(--text);
+  white-space: nowrap;
 }
 
 .date {
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 400;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -130,12 +142,12 @@ body.ready .shell {
 
 .icon-btn {
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -143,8 +155,8 @@ body.ready .shell {
 }
 
 .icon-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 12.5px;
+  height: 12.5px;
 }
 
 .icon-btn:hover {
@@ -159,7 +171,7 @@ body.ready .shell {
 .icon-btn:focus-visible,
 .check:focus-visible,
 .act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -168,10 +180,10 @@ body.ready .shell {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin: 7px 12px 8px;
-  padding: 3px 4px 3px 6px;
-  border-radius: 13px;
+  gap: 3px;
+  margin: 6px 12px 7px;
+  padding: 2px 3px 2px 6px;
+  border-radius: 11px;
   background: var(--input-bg);
   border: 1px solid transparent;
   transition: background 0.18s, border-color 0.18s, box-shadow 0.18s;
@@ -180,12 +192,7 @@ body.ready .shell {
 .add-row:focus-within {
   background: var(--input-focus);
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.add-row.daily-mode:focus-within {
-  border-color: var(--daily);
-  box-shadow: 0 0 0 3px var(--daily-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .daily-toggle {
@@ -193,15 +200,15 @@ body.ready .shell {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 30px;
-  padding: 0 8px 0 6px;
+  height: 27px;
+  padding: 0 7px 0 5px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -210,8 +217,8 @@ body.ready .shell {
 }
 
 .daily-toggle svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex: 0 0 auto;
 }
 
@@ -220,25 +227,28 @@ body.ready .shell {
   color: var(--text);
 }
 
+/* 每天模式开启：只用灰阶底色和细边框区分，不加颜色也不加粗 */
 .daily-toggle[aria-pressed="true"] {
-  background: var(--daily-soft);
-  color: var(--daily);
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .daily-toggle:focus-visible {
-  outline: 2px solid var(--daily);
+  outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
 
 .add-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 34px;
+  height: 31px;
   border: 0;
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--text);
   user-select: text;
 }
@@ -249,29 +259,25 @@ body.ready .shell {
 
 .add-btn {
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
   cursor: pointer;
   transition: transform 0.12s, opacity 0.15s, filter 0.15s;
 }
 
 .add-btn svg {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
 }
 
 .add-btn:hover {
-  filter: brightness(1.08);
-}
-
-.add-row.daily-mode .add-btn {
-  background: var(--daily);
+  opacity: 0.86;
 }
 
 .add-btn:active {
@@ -298,7 +304,7 @@ body.ready .shell {
 }
 
 .group + .group {
-  margin-top: 5px;
+  margin-top: 4px;
 }
 
 .group-head {
@@ -306,44 +312,43 @@ body.ready .shell {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 24px;
-  padding: 4px 8px 4px 9px;
+  min-height: 21px;
+  padding: 3px 8px 3px 9px;
   user-select: none;
 }
 
+/* 「每日必做」「单次待办」：与主标题一样的 12px 常规体，同色、无胶囊标签 */
 .group-title {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: 0.3px;
-  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+  color: var(--text);
   white-space: nowrap;
 }
 
-#daily-section .group-title {
-  color: var(--daily);
-}
-
 .group-icon {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   flex: 0 0 auto;
+  color: var(--muted);
 }
 
 .group-meta {
   min-width: 0;
   overflow: hidden;
-  font-size: 11px;
-  color: var(--faint);
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .list-wrap:hover {
-  scrollbar-color: rgba(128, 138, 160, 0.35) transparent;
+  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
 }
 
 .list-wrap::-webkit-scrollbar {
@@ -356,7 +361,7 @@ body.ready .shell {
 }
 
 .list-wrap:hover::-webkit-scrollbar-thumb {
-  background: rgba(128, 138, 160, 0.35);
+  background: rgba(128, 128, 128, 0.35);
 }
 
 .list {
@@ -365,16 +370,16 @@ body.ready .shell {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 42px;
+  gap: 9px;
+  min-height: 37px;
   padding: 5px 6px 5px 8px;
-  border-radius: 11px;
+  border-radius: 9px;
   transition: background 0.15s, opacity 0.18s, transform 0.18s;
 }
 
@@ -402,15 +407,15 @@ body.ready .shell {
   }
 }
 
-/* 勾选圆点 */
+/* 勾选圆点：黑白灰阶，每日与单次同一套样式 */
 .check {
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1.8px solid var(--faint);
+  border: 1.4px solid var(--faint);
   border-radius: 50%;
   background: transparent;
   color: transparent;
@@ -419,8 +424,8 @@ body.ready .shell {
 }
 
 .check svg {
-  width: 11px;
-  height: 11px;
+  width: 9px;
+  height: 9px;
 }
 
 .check:hover {
@@ -432,16 +437,17 @@ body.ready .shell {
 }
 
 .item.done .check {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  border-color: var(--check-on);
+  background: var(--check-on);
+  color: var(--check-fg);
 }
 
 .text {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13.5px;
-  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
   word-break: break-word;
   transition: color 0.15s;
 }
@@ -450,10 +456,6 @@ body.ready .shell {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: var(--faint);
-}
-
-.item.pinned:not(.done) .text {
-  font-weight: 600;
 }
 
 /* 行内操作按钮 */
@@ -473,12 +475,12 @@ body.ready .shell {
 }
 
 .act {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--faint);
   cursor: pointer;
@@ -486,22 +488,19 @@ body.ready .shell {
 }
 
 .act svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
-.act.pin:hover {
-  color: var(--accent);
+.act.pin:hover,
+.item.pinned .act.pin {
+  color: var(--text);
   background: var(--accent-soft);
 }
 
 .act.del:hover {
-  color: var(--danger);
-  background: rgba(229, 72, 77, 0.1);
-}
-
-.item.pinned .act.pin {
-  color: var(--accent);
+  color: var(--text);
+  background: var(--accent-soft);
 }
 
 /* 空状态 */
@@ -523,15 +522,16 @@ body.ready .shell {
 }
 
 .empty svg {
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   color: var(--faint);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
 }
 
@@ -539,7 +539,7 @@ body.ready .shell {
   max-width: 260px;
   padding: 0 8px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 10.5px;
   line-height: 1.5;
   color: var(--faint);
 }
@@ -551,9 +551,10 @@ body.ready .shell {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 16px 12px;
+  padding: 8px 16px 10px;
   border-top: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 10.5px;
+  font-weight: 400;
   color: var(--muted);
 }
 
@@ -566,11 +567,12 @@ body.ready .shell {
 
 .ghost-btn {
   border: 0;
-  padding: 3px 7px;
-  border-radius: 7px;
+  padding: 3px 6px;
+  border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
+  font-weight: 400;
   color: var(--muted);
   white-space: nowrap;
   cursor: pointer;
@@ -583,7 +585,7 @@ body.ready .shell {
 }
 
 .ghost-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -592,8 +594,8 @@ body.ready .shell {
 }
 
 .clear-btn:hover {
-  background: rgba(229, 72, 77, 0.1);
-  color: var(--danger);
+  background: var(--hover);
+  color: var(--text);
 }
 
 /* ---------- 轻提示（导出 / 重置 / 清除之后） ---------- */
@@ -601,17 +603,18 @@ body.ready .shell {
   position: absolute;
   left: 24px;
   right: 24px;
-  bottom: 52px;
+  bottom: 50px;
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 10px 9px 13px;
-  border-radius: 12px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
   background: var(--toast-bg);
-  color: #f2f4fb;
+  color: var(--toast-fg);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-  font-size: 11.5px;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.45;
   opacity: 0;
   transform: translateY(6px);
@@ -637,9 +640,11 @@ body.ready .shell {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #a8b8ff;
+  color: var(--toast-fg);
   font: inherit;
-  font-weight: 650;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -649,66 +654,82 @@ body.ready .shell {
 }
 
 .toast-action:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .toast-action:focus-visible {
-  outline: 2px solid #a8b8ff;
+  outline: 1.5px solid var(--toast-fg);
   outline-offset: 1px;
 }
 
-/* ---------- 收起后的胶囊（右上角） ---------- */
+/* ---------- 胶囊：固定在卡片窗口的右上角，从右上角向左下方向收放 ---------- */
 .capsule {
-  display: none;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 168px;
+  height: 40px;
+  display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px 0 13px;
+  padding: 0 11px 0 12px;
   border: 1px solid var(--card-border);
   border-radius: 999px;
   background: var(--card-bg);
   color: var(--text);
   font: inherit;
   cursor: pointer;
-  opacity: var(--widget-opacity, 1);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.72);
+  transform-origin: top right;
   box-shadow: var(--shadow);
-  transition: opacity 0.15s ease, border-color 0.15s ease;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.24s;
+  will-change: opacity, transform;
 }
 
-body.capsule-mode .shell {
-  padding: 4px;
-}
-
-body.capsule-mode .card,
 body.capsule-mode .toast,
 body.capsule-mode .opacity-panel {
   display: none !important;
 }
 
+/* 收起：卡片向左下→右上缩小并淡出，胶囊在右上角由小到大出现 */
+body.capsule-mode .card {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.5);
+  transition: opacity 0.2s ease, transform var(--morph-ms) cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear var(--morph-ms);
+}
+
+/* 展开：窗口先恢复为整卡大小，卡片从右上角向左下方长出，胶囊淡出 */
 body.capsule-mode .capsule {
-  display: flex;
+  opacity: var(--widget-opacity, 1);
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: opacity 0.24s ease 0.04s, transform var(--morph-ms) cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
 }
 
 .capsule-dot {
   flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .capsule.done .capsule-dot {
-  background: var(--daily);
-  box-shadow: 0 0 0 3px var(--daily-soft);
+  background: var(--text);
 }
 
 .capsule-title {
   flex: 0 0 auto;
-  font-size: 12.5px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.3px;
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -719,24 +740,24 @@ body.capsule-mode .capsule {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 
 .capsule-chevron {
   flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   color: var(--muted);
   transition: transform 0.15s ease, color 0.15s ease;
 }
 
 .capsule:hover {
-  border-color: var(--accent);
+  border-color: var(--faint);
 }
 
 .capsule:hover .capsule-chevron {
-  color: var(--accent);
+  color: var(--text);
   transform: translateY(1px);
 }
 
@@ -745,22 +766,22 @@ body.capsule-mode .capsule {
 }
 
 .capsule:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
 
-/* ---------- 不透明度设置浮层 ---------- */
+/* ---------- 设置浮层（不透明度 + 开机自启） ---------- */
 .opacity-panel {
   position: absolute;
   top: 44px;
-  right: 16px;
+  right: 14px;
   z-index: 30;
   width: 196px;
-  padding: 11px 13px 10px;
-  border-radius: 14px;
+  padding: 10px 12px 9px;
+  border-radius: 12px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  box-shadow: 0 12px 32px rgba(15, 20, 40, 0.22), 0 1px 3px rgba(15, 20, 40, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.08);
   color: var(--text);
   cursor: default;
   animation: panel-in 0.14s ease both;
@@ -786,19 +807,19 @@ body.capsule-mode .capsule {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
 }
 
 .opacity-title {
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: 11px;
+  font-weight: 400;
   letter-spacing: 0.2px;
 }
 
 .opacity-value {
-  font-size: 11.5px;
-  font-weight: 650;
-  color: var(--accent);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -812,7 +833,7 @@ body.capsule-mode .capsule {
 }
 
 .opacity-range:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -820,7 +841,85 @@ body.capsule-mode .capsule {
 .opacity-hint {
   display: flex;
   justify-content: space-between;
-  margin-top: 2px;
-  font-size: 10px;
+  margin-top: 1px;
+  font-size: 9.5px;
   color: var(--faint);
+}
+
+/* 开机自启开关 */
+.autostart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.autostart-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.autostart-title {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text);
+  letter-spacing: 0.2px;
+}
+
+.autostart-desc {
+  font-size: 9.5px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.autostart-input {
+  flex: 0 0 auto;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 30px;
+  height: 17px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--faint);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.autostart-input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.autostart-input:checked {
+  background: var(--text);
+}
+
+.autostart-input:checked::after {
+  transform: translateX(13px);
+  background: var(--panel-bg);
+}
+
+.autostart-input:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.autostart-input:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }

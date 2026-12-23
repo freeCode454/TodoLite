@@ -10,15 +10,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Position, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as AutoStartManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const WINDOW_W: f64 = 336.0;
 const WINDOW_H: f64 = 456.0;
 const EDGE_MARGIN: f64 = 20.0;
-/// Collapsed capsule (top-right corner of the screen).
+/// Collapsed capsule size. It always sits at the top-right corner of the
+/// card's own window rectangle (not at the screen corner).
 const CAPSULE_W: f64 = 176.0;
 const CAPSULE_H: f64 = 48.0;
-const CAPSULE_MARGIN: f64 = 16.0;
+/// How long the CSS morph takes before the collapsed window snaps to the
+/// capsule rectangle (kept slightly longer than the CSS transition).
+const MORPH_SNAP_MS: u64 = 320;
 /// Opacity range accepted from the slider (45% .. 100%).
 const MIN_OPACITY: f64 = 0.45;
 const DEFAULT_OPACITY: f64 = 1.0;
@@ -40,10 +44,14 @@ static HOTKEY_REGISTERED: AtomicBool = AtomicBool::new(false);
 /// one toggle instead of flickering visible → hidden → visible.
 static LAST_TRAY_CLICK_MS: AtomicU64 = AtomicU64::new(0);
 
-/// True while the window is the small always-on-top capsule in the top-right
-/// corner. False while it is the full card that lives at the bottom of the
-/// window stack (desktop level).
+/// True while the window is the small capsule anchored at the top-right of
+/// the card rectangle. Both the card and the capsule always stay at the
+/// bottom of the window stack.
 static COLLAPSED: AtomicBool = AtomicBool::new(false);
+
+/// Bumped whenever the collapsed/expanded state changes, so a pending
+/// "snap to capsule" timer from an interrupted collapse can be ignored.
+static MODE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Serializes writes to todos.json (two rapid clicks can otherwise overlap).
 #[derive(Default)]
@@ -82,16 +90,24 @@ struct SavedWindowState {
 struct Settings {
     #[serde(default = "default_opacity")]
     opacity: f64,
+    /// May be turned off from the appearance panel. Missing = enabled.
+    #[serde(default = "default_autostart")]
+    autostart: bool,
 }
 
 fn default_opacity() -> f64 {
     DEFAULT_OPACITY
 }
 
+fn default_autostart() -> bool {
+    true
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             opacity: DEFAULT_OPACITY,
+            autostart: true,
         }
     }
 }
@@ -101,6 +117,10 @@ impl Default for Settings {
 struct UiState {
     collapsed: bool,
     opacity: f64,
+    /// False when settings.json is missing/unreadable, so the frontend can
+    /// restore the opacity from its localStorage mirror and write it back.
+    opacity_saved: bool,
+    autostart: bool,
 }
 
 #[derive(Serialize)]
@@ -244,27 +264,93 @@ fn load_settings(app: &AppHandle) -> Settings {
     settings
 }
 
-/// Initial UI state for the frontend: capsule or card, plus saved opacity.
+fn settings_were_saved(app: &AppHandle) -> bool {
+    settings_path(app)
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str::<Settings>(&raw).ok())
+        .is_some()
+}
+
+/// `TODOLITE_DATA_DIR` is only used by tests / a portable copy; in that mode
+/// we never touch the Windows autostart registry.
+fn is_test_mode() -> bool {
+    std::env::var("TODOLITE_DATA_DIR")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+}
+
+fn save_settings(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let path = settings_path(app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
+    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    atomic_write(&path, &json).map_err(|e| format!("保存设置失败：{e}"))
+}
+
+/// Initial UI state for the frontend: capsule or card, saved opacity and the
+/// real autostart status.
 #[tauri::command]
 fn get_ui_state(app: AppHandle) -> UiState {
+    let settings = load_settings(&app);
+    let autostart = if is_test_mode() {
+        settings.autostart
+    } else {
+        app.autolaunch()
+            .is_enabled()
+            .unwrap_or(settings.autostart)
+    };
     UiState {
         collapsed: COLLAPSED.load(Ordering::SeqCst),
-        opacity: load_settings(&app).opacity,
+        opacity: settings.opacity,
+        opacity_saved: settings_were_saved(&app),
+        autostart,
     }
 }
 
-/// Persist the opacity slider value (clamped to the supported range).
+/// Persist the opacity slider value (clamped to the supported range), keeping
+/// the other settings (autostart) intact.
 #[tauri::command]
 fn set_opacity(app: AppHandle, opacity: f64) -> Result<(), String> {
     if !opacity.is_finite() {
         return Err("无效的透明度数值".to_string());
     }
-    let settings = Settings {
-        opacity: opacity.clamp(MIN_OPACITY, 1.0),
+    let mut settings = load_settings(&app);
+    settings.opacity = opacity.clamp(MIN_OPACITY, 1.0);
+    save_settings(&app, &settings)
+}
+
+/// Toggle "launch at login" from the appearance panel.
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if !is_test_mode() {
+        if enabled {
+            app.autolaunch()
+                .enable()
+                .map_err(|e| format!("开启开机自启失败：{e}"))?;
+        } else {
+            app.autolaunch()
+                .disable()
+                .map_err(|e| format!("关闭开机自启失败：{e}"))?;
+        }
+    }
+    let mut settings = load_settings(&app);
+    settings.autostart = enabled;
+    save_settings(&app, &settings)
+}
+
+/// Keep the registry entry in sync with the saved preference every launch.
+/// Enabling on each launch also refreshes the executable path after an update.
+fn reconcile_autostart(app: &tauri::App) {
+    if is_test_mode() {
+        return;
+    }
+    let settings = load_settings(app.handle());
+    let result = if settings.autostart {
+        app.autolaunch().enable()
+    } else {
+        app.autolaunch().disable()
     };
-    let path = settings_path(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
-    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    atomic_write(&path, &json).map_err(|e| format!("保存透明度失败：{e}"))
+    if let Err(err) = result {
+        eprintln!("[todolite] autostart reconcile failed: {err}");
+    }
 }
 
 #[tauri::command]
@@ -484,53 +570,49 @@ fn ensure_window_state(win: &tauri::WebviewWindow, app: &AppHandle) {
     }
 }
 
-/// Collapsed layout: topmost pill in the top-right corner of the monitor that
-/// holds the card. The expanded position is remembered in window.json.
-fn apply_capsule_layout(win: &tauri::WebviewWindow, app: &AppHandle) {
-    let saved = saved_window_state(app);
-    // Prefer the monitor the card is actually on right now (a drag that ended
-    // less than 350 ms ago may not be in window.json yet); when starting
-    // collapsed, fall back to the monitor of the remembered card position.
-    let live_probe = if win.is_visible().unwrap_or(false) {
-        win.outer_position()
-            .ok()
-            .map(|pos| (pos.x + 10, pos.y + 10))
-    } else {
-        None
-    };
-    let saved_probe = saved.map(|state| (state.x + 10, state.y + 10));
-    let monitor = live_probe
-        .or(saved_probe)
-        .and_then(|(x, y)| win.monitor_from_point(x as f64, y as f64).ok().flatten())
+fn monitor_scale_at(win: &tauri::WebviewWindow, x: i32, y: i32) -> f64 {
+    win.monitor_from_point(x as f64 + 10.0, y as f64 + 10.0)
+        .ok()
+        .flatten()
         .or_else(|| win.current_monitor().ok().flatten())
-        .or_else(|| win.primary_monitor().ok().flatten());
-
-    // Order matters: clear "bottom" before setting topmost, otherwise the
-    // bottom-off transition (HWND_NOTOPMOST) would cancel topmost again.
-    let _ = win.set_always_on_bottom(false);
-    let _ = win.set_always_on_top(true);
-    let _ = win.set_size(tauri::LogicalSize::new(CAPSULE_W, CAPSULE_H));
-    if let Some(monitor) = monitor {
-        let scale = monitor.scale_factor();
-        let msize = monitor.size();
-        let mpos = monitor.position();
-        let w = (CAPSULE_W * scale).round() as i32;
-        let margin = (CAPSULE_MARGIN * scale).round() as i32;
-        let x = mpos.x + msize.width as i32 - w - margin;
-        let y = mpos.y + margin;
-        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
-    }
+        .or_else(|| win.primary_monitor().ok().flatten())
+        .map(|monitor| monitor.scale_factor())
+        .unwrap_or(1.0)
 }
 
-/// Make the expanded card float above other windows for the duration of its
-/// focus. It returns to the desktop layer when focus is lost (see
-/// `WindowEvent::Focused(false)`).
-fn bring_to_front_and_focus(win: &tauri::WebviewWindow) {
+/// Top-left of the capsule window when the expanded card's top-left is
+/// `(x, y)`: the capsule sits at the card window's top-right corner.
+fn capsule_position_from_card(x: i32, y: i32, scale: f64) -> (i32, i32) {
+    let dx = ((WINDOW_W - CAPSULE_W) * scale).round() as i32;
+    (x + dx, y)
+}
+
+/// Every mode lives at the desktop layer: never topmost, never above other
+/// windows. Keyboard focus may change, z-order may not.
+fn pin_to_desktop(win: &tauri::WebviewWindow) {
     let _ = win.set_always_on_top(false);
-    let _ = win.set_always_on_bottom(false);
+    let _ = win.set_always_on_bottom(true);
+}
+
+/// Snap the (already collapsed) window to the capsule rectangle anchored at
+/// the top-right of the remembered card position. No focus change.
+fn snap_to_capsule(win: &tauri::WebviewWindow, card_x: i32, card_y: i32) {
+    let scale = monitor_scale_at(win, card_x, card_y);
+    let (cx, cy) = capsule_position_from_card(card_x, card_y, scale);
+    pin_to_desktop(win);
+    let _ = win.set_size(tauri::LogicalSize::new(CAPSULE_W, CAPSULE_H));
+    let _ = win.set_position(Position::Physical(PhysicalPosition::new(cx, cy)));
+    pin_to_desktop(win);
+}
+
+/// Focus the card without ever lifting it above other windows.
+fn focus_on_desktop(win: &tauri::WebviewWindow) {
+    pin_to_desktop(win);
     let _ = win.unminimize();
     let _ = win.show();
     let _ = win.set_focus();
+    // show()/set_focus() must not change the z-order; bottom wins last.
+    pin_to_desktop(win);
 }
 
 /// Show the window without activating it, so launching the app doesn't pull
@@ -556,15 +638,18 @@ fn show_initial(app: &AppHandle) {
         return;
     };
     ensure_window_state(&win, app);
+    pin_to_desktop(&win);
     if COLLAPSED.load(Ordering::SeqCst) {
-        apply_capsule_layout(&win, app);
+        let saved = saved_window_state(app);
+        let (card_x, card_y) = saved
+            .map(|state| (state.x, state.y))
+            .or_else(|| default_position(&win))
+            .unwrap_or((0, 0));
+        snap_to_capsule(&win, card_x, card_y);
         show_without_focus(&win);
     } else {
-        let _ = win.set_always_on_top(false);
-        let _ = win.set_always_on_bottom(true);
         show_without_focus(&win);
-        // Showing must not lift the card above other windows.
-        let _ = win.set_always_on_bottom(true);
+        pin_to_desktop(&win);
     }
 }
 
@@ -572,9 +657,16 @@ fn show_capsule(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
-    apply_capsule_layout(&win, app);
+    COLLAPSED.store(true, Ordering::SeqCst);
+    let saved = saved_window_state(app);
+    let (card_x, card_y) = saved
+        .map(|state| (state.x, state.y))
+        .or_else(|| default_position(&win))
+        .unwrap_or((0, 0));
+    snap_to_capsule(&win, card_x, card_y);
     let _ = win.show();
     let _ = win.set_focus();
+    pin_to_desktop(&win);
 }
 
 fn raise_and_focus(app: &AppHandle) {
@@ -586,7 +678,7 @@ fn raise_and_focus(app: &AppHandle) {
         let _ = expand_window_inner(app);
         return;
     }
-    bring_to_front_and_focus(&win);
+    focus_on_desktop(&win);
 }
 
 fn collapse_window_inner(app: &AppHandle) -> Result<(), String> {
@@ -597,20 +689,36 @@ fn collapse_window_inner(app: &AppHandle) -> Result<(), String> {
     if COLLAPSED.load(Ordering::SeqCst) {
         return Ok(());
     }
-    // Remember where the card was before moving it to the corner.
+    // Remember where the card was before shrinking toward its top-right corner.
     let pos = win.outer_position().map_err(|e| e.to_string())?;
+    let (card_x, card_y) = (pos.x, pos.y);
     save_window_state(
         app,
         SavedWindowState {
-            x: pos.x,
-            y: pos.y,
+            x: card_x,
+            y: card_y,
             collapsed: true,
         },
     );
     COLLAPSED.store(true, Ordering::SeqCst);
-    apply_capsule_layout(&win, app);
-    let _ = win.show();
+    let generation = MODE_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    pin_to_desktop(&win);
+    // The CSS morph (card shrinks toward the top-right, capsule grows in at
+    // the same corner) plays inside the still-full window. After it finishes,
+    // snap the transparent remainder of the window away.
     emit_window_mode(app, "collapsed");
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(MORPH_SNAP_MS));
+        if MODE_GENERATION.load(Ordering::SeqCst) != generation
+            || !COLLAPSED.load(Ordering::SeqCst)
+        {
+            return;
+        }
+        if let Some(win) = app_clone.get_webview_window("main") {
+            snap_to_capsule(&win, card_x, card_y);
+        }
+    });
     Ok(())
 }
 
@@ -620,12 +728,13 @@ fn expand_window_inner(app: &AppHandle) -> Result<(), String> {
         .ok_or_else(|| "主窗口不存在".to_string())?;
     ensure_window_state(&win, app);
     if !COLLAPSED.swap(false, Ordering::SeqCst) {
-        // Already a card: just bring it forward (shortcut / second launch).
-        bring_to_front_and_focus(&win);
+        // Already a card: just focus it on the desktop layer (shortcut / second launch).
+        focus_on_desktop(&win);
         return Ok(());
     }
-    let _ = win.set_always_on_top(false);
-    let _ = win.set_always_on_bottom(false);
+    // Cancel any pending "snap to capsule" timer from an interrupted collapse.
+    MODE_GENERATION.fetch_add(1, Ordering::SeqCst);
+    pin_to_desktop(&win);
     let _ = win.set_size(tauri::LogicalSize::new(WINDOW_W, WINDOW_H));
     let saved = saved_window_state(app);
     let target = saved
@@ -643,7 +752,10 @@ fn expand_window_inner(app: &AppHandle) -> Result<(), String> {
             },
         );
     }
-    bring_to_front_and_focus(&win);
+    // Focus (keyboard) without lifting the window above other windows. The
+    // capsule overlay stays at the same screen spot while the window expands
+    // to the card rectangle, then the CSS morph grows the card toward bottom-left.
+    focus_on_desktop(&win);
     emit_window_mode(app, "expanded");
     Ok(())
 }
@@ -771,6 +883,7 @@ fn main() {
             raise_and_focus(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(SaveLock::default())
         .invoke_handler(tauri::generate_handler![
             load_todos,
@@ -780,10 +893,13 @@ fn main() {
             runtime_info,
             get_ui_state,
             set_opacity,
+            set_autostart,
             collapse_window,
             expand_window
         ])
         .setup(|app| {
+            reconcile_autostart(app);
+
             // Seed the mode before the frontend loads, so `get_ui_state` never
             // reports "card" while a collapsed session is starting up.
             let start_collapsed = saved_window_state(app.handle())

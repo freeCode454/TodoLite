@@ -1,6 +1,6 @@
 [package]
 name = "todolite"
-version = "0.3.0"
+version = "0.4.0"
 description = "A lightweight desktop todo widget"
 authors = ["you"]
 edition = "2021"
@@ -15,6 +15,7 @@ serde_json = "1"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+tauri-plugin-autostart = "2"
 
 [profile.release]
 opt-level = "s"

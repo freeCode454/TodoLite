@@ -1,6 +1,6 @@
 # TodoLite
 
-一个贴边的轻量桌面待办小组件：无边框、半透明、置顶显示在桌面右侧，回车即记，数据只存在本地。
+一个贴在桌面底层的轻量待办小组件：无边框、可调不透明度、回车即记，数据只存在本地。
 
 - **平台**：Windows 10 / 11（WebView2）
 - **技术栈**：Tauri 2（Rust）+ 原生 HTML / CSS / JS，无前端框架、无打包器
@@ -8,7 +8,11 @@
 
 ![TodoLite 界面：每日必做与单次待办](docs/screenshot.png)
 
-## 功能（v0.2.0）
+收起后的右上角胶囊：
+
+![TodoLite 胶囊形态](docs/capsule.png)
+
+## 功能（v0.3.0）
 
 ### 每日必做（每天自动重置）
 
@@ -29,12 +33,22 @@
 - 排序规则：未完成在前 → 置顶优先 → 最新在前；「每日必做」与「单次待办」分成两组展示。
 - 旧版本数据（只有 `id / text / done / pinned / createdAt`）会直接作为单次待办正常加载。
 
+### 桌面层、胶囊与不透明度（v0.3.0 新增）
+
+- **贴在桌面最底层**：展开的卡片不再置顶，其他窗口都在它上面；启动时安静地出现在桌面底层，不抢焦点、不占任务栏。
+- **呼出时临时浮起**：按 `Ctrl+Alt+Space`、点托盘或再次启动应用时，卡片会暂时浮到最前并聚焦输入框；点一下别的窗口（失焦）后，它自动回到所有窗口的最下面。
+- **收起成右上角胶囊**：点右上角的胶囊图标，窗口缩成 `176×48`（逻辑像素）的小胶囊，固定在卡片所在屏幕的右上角并保持置顶；胶囊上显示「今日待办 · 剩 N 项 / 全部完成 / 还没有待办」。
+  - 点胶囊 = 展开回原位置并聚焦输入框；胶囊形态下按 `Ctrl+Alt+Space` 也会展开卡片。
+  - 收起状态会被记住（`window.json` 的 `collapsed`），重启后仍是胶囊；胶囊期间的移动不会覆盖卡片原来的坐标。
+  - 要隐藏胶囊：用托盘图标或菜单切换；要退出：托盘菜单「退出 TodoLite」。
+- **不透明度可调**：点右上角半圆图标打开浮层，滑块范围 45%–100%，拖动实时生效；停止拖动约 0.2 秒后保存到 `settings.json`，重启还原。卡片和胶囊共用这个不透明度，设置浮层保持不透明便于操作。
+
 ### 常驻与呼出
 
-- **全局快捷键 `Ctrl+Alt+Space`**：隐藏时呼出并聚焦输入框；窗口可见且已聚焦时再按一次则隐藏。
+- **全局快捷键 `Ctrl+Alt+Space`**：隐藏时呼出并聚焦输入框；卡片可见且已聚焦时再按一次则隐藏；胶囊形态下按它直接展开卡片。
 - **关闭按钮 / Alt+F4 = 隐藏到托盘**，应用继续常驻；要真正退出请用托盘菜单 **「退出 TodoLite」**。
-- 托盘左键单击切换显示 / 隐藏；托盘菜单还有「显示 / 隐藏（Ctrl+Alt+Space）」。
-- **单实例**：已经在托盘里时再次启动应用，不会多开，而是把原窗口叫出来并聚焦输入框。
+- 托盘左键单击切换显示 / 隐藏（隐藏时：卡片形态会浮起并聚焦，胶囊形态则显示胶囊）；托盘菜单还有「显示 / 隐藏（Ctrl+Alt+Space）」。
+- **单实例**：已经在托盘里时再次启动应用，不会多开，而是把原窗口叫出来；卡片形态下聚焦输入框，胶囊形态下展开成卡片。
 - **记住窗口位置**：按住顶部栏拖动后自动保存（停止移动 350ms 后写入）；下次启动还原原位置。若原位置已不在任何显示器上（如拔掉副屏），自动回到主屏右侧默认位置。
 - 跟随系统暗色模式。
 - 若 `Ctrl+Alt+Space` 已被别的全局热键占用，注册会失败：此时关闭按钮与托盘菜单不再显示该快捷键，并会弹出提示；仍可用托盘图标或再次启动应用来呼出。
@@ -63,7 +77,16 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
 ## 数据位置
 
 - 待办：`%APPDATA%\com.todolite.app\todos.json`
-- 窗口位置：`%APPDATA%\com.todolite.app\window.json`
+- 窗口状态：`%APPDATA%\com.todolite.app\window.json`（卡片位置 + 是否收起）
+- 外观设置：`%APPDATA%\com.todolite.app\settings.json`（不透明度）
+
+```json
+// window.json —— x / y 始终是展开卡片的坐标，收起时也不会被胶囊的位置覆盖
+{ "x": 1515, "y": 50, "collapsed": false }
+
+// settings.json —— 0.45 ~ 1.0
+{ "opacity": 0.85 }
+```
 
 ```json
 [
@@ -104,7 +127,7 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
 
 不想动真实数据时可以指定：
 
-- `TODOLITE_DATA_DIR`：把 `todos.json` 与 `window.json` 放到指定目录（测试或便携使用）。
+- `TODOLITE_DATA_DIR`：把 `todos.json`、`window.json`、`settings.json` 放到指定目录（测试或便携使用）。
 - `TODOLITE_EXPORT_DIR`：把「导出」文件写到指定目录。
 
 不设置时使用上面的默认位置。
@@ -121,8 +144,8 @@ TodoLite/
 ├── tests/
 │   └── logic.test.cjs       node:test 单元测试（每日重置 / 跨天 / 排序 / 清除 / 旧数据）
 ├── src-tauri/               Rust 后端
-│   ├── src/main.rs          load/save/export、托盘、全局快捷键、单实例、关窗隐藏、位置记忆
-│   ├── tauri.conf.json      窗口：无边框 / 透明 / 置顶 / 不占任务栏
+│   ├── src/main.rs          load/save/export、托盘、全局快捷键、单实例、桌面底层/胶囊/不透明度
+│   ├── tauri.conf.json      窗口：无边框 / 透明 / 桌面底层 / 不抢焦点 / 不占任务栏
 │   ├── capabilities/        权限声明
 │   └── icons/
 └── scripts/gen_icon.py      图标生成脚本
@@ -132,8 +155,9 @@ TodoLite/
 
 - **每日重置是纯函数**（`src/logic.js` 的 `normalizeTodos` / `toggleTodo`），不依赖 UI 与系统时钟注入；`tests/logic.test.cjs` 覆盖：当日完成次日恢复、未完成保持不变、连续多天、旧数据兼容、幂等、排序与清除边界。
 - **跨天入口统一**：`main.js` 的 `ensureToday()` 在定时器、窗口 focus / visibilitychange、以及任何点击操作前被调用，保证零点后第一次操作不会用到昨天的 `todayKey`。
-- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`。
-- **窗口**：启动时隐藏创建，`RunEvent::Ready` 后定位、显示并聚焦；`CloseRequested` 被拦截改为隐藏。位置保存在内存通道里防抖落盘，退出前再同步保存一次。
+- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`、`runtime_info`、`get_ui_state`、`set_opacity`、`collapse_window`、`expand_window`。
+- **窗口层级**：卡片默认 `alwaysOnBottom`；`Ready` 后用 Win32 `ShowWindow(SW_SHOWNOACTIVATE)` 显示，不抢焦点。快捷键/托盘/二次启动唤出时临时关闭 bottom 并 `set_focus()` 浮到最前；`WindowEvent::Focused(false)` 时重新 `set_always_on_bottom(true)` 回到最底层。胶囊则切换为 `alwaysOnTop` 并移到屏幕右上角。
+- **状态记忆**：`window.json` 的 `x/y/collapsed` 由 Rust 管理；`Moved` 事件经通道防抖 350ms 落盘，收起期间忽略移动。`settings.json` 保存透明度，Rust 侧校验并夹紧到 45%–100%。`CloseRequested` 被拦截改为隐藏。
 - **权限**：前端只用到 `core:default`、`core:window:allow-start-dragging`、`core:window:allow-close`；托盘与全局快捷键都在 Rust 侧处理。
 
 ## 后续可迭代方向

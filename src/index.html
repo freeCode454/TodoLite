@@ -14,7 +14,13 @@
             <h1 data-tauri-drag-region>今日待办</h1>
             <span id="date" class="date" data-tauri-drag-region></span>
           </div>
-          <button id="close-btn" class="icon-btn" title="关闭" aria-label="关闭">
+          <button
+            id="close-btn"
+            class="icon-btn"
+            type="button"
+            title="隐藏到托盘（Ctrl+Alt+Space 可再次呼出）"
+            aria-label="隐藏到托盘"
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
@@ -22,6 +28,21 @@
         </header>
 
         <form id="add-form" class="add-row" autocomplete="off">
+          <button
+            id="daily-toggle"
+            class="daily-toggle"
+            type="button"
+            aria-pressed="false"
+            title="每日重复：今天完成后，明天自动恢复为待完成"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m17 2 4 4-4 4" />
+              <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+              <path d="m7 22-4-4 4-4" />
+              <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+            </svg>
+            <span>每天</span>
+          </button>
           <input
             id="add-input"
             class="add-input"
@@ -29,6 +50,7 @@
             placeholder="添加一项，回车保存…"
             maxlength="120"
             spellcheck="false"
+            aria-label="待办内容"
           />
           <button type="submit" class="add-btn" title="添加" aria-label="添加">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -38,24 +60,70 @@
         </form>
 
         <main class="list-wrap">
-          <ul id="list" class="list"></ul>
+          <section id="daily-section" class="group" aria-label="每日必做">
+            <div class="group-head">
+              <span class="group-title">
+                <svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m17 2 4 4-4 4" />
+                  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                  <path d="m7 22-4-4 4-4" />
+                  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+                </svg>
+                每日必做
+              </span>
+              <span id="daily-meta" class="group-meta"></span>
+            </div>
+            <ul id="daily-list" class="list"></ul>
+          </section>
+
+          <section id="single-section" class="group" aria-label="单次待办">
+            <div class="group-head">
+              <span class="group-title">单次待办</span>
+              <span id="single-meta" class="group-meta"></span>
+            </div>
+            <ul id="single-list" class="list"></ul>
+          </section>
+
           <div id="empty" class="empty">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9" />
               <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
             </svg>
             <p>今天还没有待办</p>
-            <span>在上面输入一行，回车就行</span>
+            <span>输入回车记下，点「每天」可设为每日重复</span>
           </div>
         </main>
 
         <footer class="footer">
           <span id="count">剩余 0 项</span>
-          <button id="clear-done" class="clear-btn">清除已完成</button>
+          <div class="footer-actions">
+            <button
+              id="clear-done"
+              class="ghost-btn clear-btn"
+              type="button"
+              title="清除已完成的单次待办（每日必做会保留）"
+            >
+              清除已完成
+            </button>
+            <button
+              id="export-btn"
+              class="ghost-btn export-btn"
+              type="button"
+              title="把待办备份为 JSON 文件，保存到下载文件夹"
+            >
+              导出
+            </button>
+          </div>
         </footer>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite">
+        <span id="toast-text" class="toast-text"></span>
+        <button id="toast-action" class="toast-action" type="button" hidden>打开位置</button>
       </div>
     </div>
 
+    <script src="logic.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

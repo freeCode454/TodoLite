@@ -1,0 +1,125 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
+  } else {
+    root.TodoLogic = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  const pad = (n) => String(n).padStart(2, "0");
+
+  /** Local calendar day key, e.g. "2026-12-23". Never UTC: a day starts at local midnight. */
+  function dateKey(date) {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  function formatDateLabel(date) {
+    return `${date.getMonth() + 1}月${date.getDate()}日 周${
+      "日一二三四五六"[date.getDay()]
+    }`;
+  }
+
+  function exportStamp(date) {
+    return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(
+      date.getDate()
+    )}-${pad(date.getHours())}${pad(date.getMinutes())}`;
+  }
+
+  function isDaily(todo) {
+    return todo.repeat === "daily";
+  }
+
+  /**
+   * Bring every todo in line with the current day.
+   *
+   * - Daily tasks: done === (doneOn is today). A daily task completed on an
+   *   earlier day is pending again; a task already done today keeps its state.
+   * - One-off tasks: `done` is permanent until cleared; any stray doneOn is dropped.
+   *
+   * Mutates in place and returns true when something changed (so callers know
+   * they should persist the normalized list).
+   */
+  function normalizeTodos(todos, todayKey) {
+    let changed = false;
+    for (const todo of todos) {
+      if (isDaily(todo)) {
+        const doneToday = todo.doneOn === todayKey;
+        if (todo.done !== doneToday || (todo.doneOn !== todayKey && todo.doneOn != null)) {
+          changed = true;
+        }
+        todo.done = doneToday;
+        todo.doneOn = doneToday ? todayKey : null;
+      } else if (todo.doneOn != null) {
+        todo.doneOn = null;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Toggle a todo for today. Daily tasks only remember the day they were last completed. */
+  function toggleTodo(todo, todayKey) {
+    if (isDaily(todo)) {
+      todo.done = !todo.done;
+      todo.doneOn = todo.done ? todayKey : null;
+    } else {
+      todo.done = !todo.done;
+      todo.doneOn = null;
+    }
+  }
+
+  /** A brand-new todo object in the persisted shape. */
+  function createTodo(text, options) {
+    const opts = options || {};
+    const daily = !!opts.daily;
+    return {
+      id: opts.id,
+      text,
+      done: false,
+      pinned: false,
+      createdAt: opts.createdAt,
+      repeat: daily ? "daily" : null,
+      doneOn: null,
+    };
+  }
+
+  /** Unfinished first → pinned first → newest first. */
+  function compareTodos(a, b) {
+    if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  }
+
+  function sortTodos(todos) {
+    return todos.slice().sort(compareTodos);
+  }
+
+  /** Split into the two display groups, each sorted. */
+  function groupTodos(todos) {
+    const daily = [];
+    const single = [];
+    for (const todo of todos) {
+      (isDaily(todo) ? daily : single).push(todo);
+    }
+    return { daily: sortTodos(daily), single: sortTodos(single) };
+  }
+
+  /** "清除已完成" only removes completed one-off tasks; daily tasks always stay. */
+  function clearCompleted(todos) {
+    return todos.filter((todo) => isDaily(todo) || !todo.done);
+  }
+
+  return {
+    dateKey,
+    formatDateLabel,
+    exportStamp,
+    isDaily,
+    normalizeTodos,
+    toggleTodo,
+    createTodo,
+    compareTodos,
+    sortTodos,
+    groupTodos,
+    clearCompleted,
+  };
+});

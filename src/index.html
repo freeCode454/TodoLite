@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TodoLite</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <div class="card">
+        <header class="topbar" data-tauri-drag-region>
+          <div class="title-wrap" data-tauri-drag-region>
+            <h1 data-tauri-drag-region>今日待办</h1>
+            <span id="date" class="date" data-tauri-drag-region></span>
+          </div>
+          <button id="close-btn" class="icon-btn" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </header>
+
+        <form id="add-form" class="add-row" autocomplete="off">
+          <input
+            id="add-input"
+            class="add-input"
+            type="text"
+            placeholder="添加一项，回车保存…"
+            maxlength="120"
+            spellcheck="false"
+          />
+          <button type="submit" class="add-btn" title="添加" aria-label="添加">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </form>
+
+        <main class="list-wrap">
+          <ul id="list" class="list"></ul>
+          <div id="empty" class="empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
+            </svg>
+            <p>今天还没有待办</p>
+            <span>在上面输入一行，回车就行</span>
+          </div>
+        </main>
+
+        <footer class="footer">
+          <span id="count">剩余 0 项</span>
+          <button id="clear-done" class="clear-btn">清除已完成</button>
+        </footer>
+      </div>
+    </div>
+
+    <script src="main.js"></script>
+  </body>
+</html>

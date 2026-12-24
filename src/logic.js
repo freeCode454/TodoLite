@@ -112,6 +112,49 @@
     return todos.filter((todo) => isDaily(todo) || !todo.done);
   }
 
+  /**
+   * Merge imported backup items into the current list without overwriting
+   * existing entries that share the same id.
+   */
+  function mergeImportedTodos(existing, incoming) {
+    const merged = existing.slice();
+    const seen = new Set(existing.map((t) => t.id));
+    let added = 0;
+    let skipped = 0;
+    if (!Array.isArray(incoming)) {
+      return { merged, added, skipped };
+    }
+    for (const raw of incoming) {
+      if (
+        !raw ||
+        typeof raw !== "object" ||
+        typeof raw.id !== "string" ||
+        !raw.id.trim() ||
+        typeof raw.text !== "string"
+      ) {
+        skipped += 1;
+        continue;
+      }
+      const text = raw.text.trim().slice(0, 120);
+      if (!text || seen.has(raw.id)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(raw.id);
+      merged.push({
+        id: raw.id,
+        text,
+        done: !!raw.done,
+        pinned: !!raw.pinned,
+        createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
+        repeat: raw.repeat === "daily" ? "daily" : null,
+        doneOn: typeof raw.doneOn === "string" ? raw.doneOn : null,
+      });
+      added += 1;
+    }
+    return { merged, added, skipped };
+  }
+
   return {
     dateKey,
     formatDateLabel,
@@ -124,5 +167,6 @@
     sortTodos,
     groupTodos,
     clearCompleted,
+    mergeImportedTodos,
   };
 });

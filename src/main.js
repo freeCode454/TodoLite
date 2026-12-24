@@ -21,6 +21,8 @@
   const countEl = $("#count");
   const dateEl = $("#date");
   const clearBtn = $("#clear-done");
+  const importBtn = $("#import-btn");
+  const importFileEl = $("#import-file");
   const exportBtn = $("#export-btn");
   const opacityBtn = $("#opacity-btn");
   const collapseBtn = $("#collapse-btn");
@@ -37,6 +39,8 @@
 
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  const ICON_REPEAT =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
   const ICON_PIN =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
   const ICON_TRASH =
@@ -329,14 +333,35 @@
     const text = document.createElement("span");
     text.className = "text";
     text.textContent = t.text;
-    if (daily) {
-      text.title = t.done
-        ? "每日任务 · 今天已完成，明天自动恢复为待完成"
-        : "每日任务 · 今天完成后，明天自动恢复为待完成";
-    }
+    text.title = daily
+      ? t.done
+        ? "每日任务 · 双击编辑，今天已完成，明天自动恢复"
+        : "每日任务 · 双击编辑，今天完成后明天自动恢复"
+      : "双击编辑";
+    text.addEventListener("dblclick", () => startInlineEdit(t, li, text));
 
     const actions = document.createElement("div");
     actions.className = "actions";
+
+    const repeat = document.createElement("button");
+    repeat.type = "button";
+    repeat.className = "act repeat";
+    repeat.title = daily ? "改为单次待办" : "设为每日必做";
+    repeat.setAttribute("aria-label", repeat.title);
+    repeat.innerHTML = ICON_REPEAT;
+    repeat.addEventListener("click", () => {
+      ensureToday({ notify: true });
+      if (logic.isDaily(t)) {
+        t.repeat = null;
+        t.doneOn = null;
+        showToast("已改为单次待办", { duration: 2400 });
+      } else {
+        t.repeat = "daily";
+        t.doneOn = t.done ? todayKey : null;
+        showToast("已设为每日必做", { duration: 2400 });
+      }
+      commit();
+    });
 
     const pin = document.createElement("button");
     pin.type = "button";
@@ -358,13 +383,74 @@
     del.innerHTML = ICON_TRASH;
     del.addEventListener("click", () => removeItem(t.id, li));
 
-    actions.append(pin, del);
+    actions.append(repeat, pin, del);
     li.append(check, text, actions);
     return li;
   }
 
+  function startInlineEdit(todo, li, textEl) {
+    if (li.querySelector(".edit-input")) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "edit-input";
+    input.value = todo.text;
+    input.maxLength = 120;
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "编辑待办内容");
+
+    let finished = false;
+    const finish = (saveChanges, restoreFocus) => {
+      if (finished) return;
+      finished = true;
+      const next = input.value.trim();
+      if (saveChanges && next && next !== todo.text) {
+        ensureToday({ notify: true });
+        todo.text = next;
+        commit();
+      } else {
+        render();
+      }
+      if (restoreFocus) {
+        const target = wrapEl.querySelector(
+          `.item[data-id="${CSS.escape(todo.id)}"] .check`
+        );
+        if (target) target.focus({ preventScroll: true });
+      }
+    };
+
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false, true);
+      }
+    });
+    input.addEventListener("blur", () => finish(true, false));
+
+    textEl.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+
+  function captureFocus() {
+    const active = document.activeElement;
+    if (!active || !wrapEl.contains(active)) return null;
+    const li = active.closest(".item");
+    if (!li || !li.dataset.id) return null;
+    for (const cls of ["check", "repeat", "pin", "del"]) {
+      if (active.classList.contains(cls)) {
+        return { id: li.dataset.id, selector: `.${cls}` };
+      }
+    }
+    return null;
+  }
+
   function render() {
     const scrollTop = wrapEl.scrollTop;
+    const focusState = captureFocus();
     const { daily, single } = logic.groupTodos(todos);
 
     dailyListEl.innerHTML = "";
@@ -380,13 +466,15 @@
     singleSectionEl.hidden = single.length === 0;
     if (daily.length) {
       const doneDaily = daily.filter((t) => t.done).length;
-      dailyMetaEl.textContent =
+      dailyMetaEl.textContent = `${doneDaily}/${daily.length}`;
+      dailyMetaEl.title =
         doneDaily === daily.length
-          ? "今日全部完成 · 明日重置"
-          : `已完成 ${doneDaily}/${daily.length} · 明日重置`;
+          ? "今日全部完成，明日自动重置"
+          : `已完成 ${doneDaily}/${daily.length}，明日自动重置`;
     }
     if (single.length) {
       singleMetaEl.textContent = `${single.length} 项`;
+      singleMetaEl.title = `共 ${single.length} 项单次待办`;
     }
 
     const remaining = todos.filter((t) => !t.done).length;
@@ -403,6 +491,11 @@
       const added = wrapEl.querySelector(".item.enter");
       if (added) added.scrollIntoView({ block: "nearest" });
       justAddedId = null;
+    } else if (focusState) {
+      const target = wrapEl.querySelector(
+        `.item[data-id="${CSS.escape(focusState.id)}"] ${focusState.selector}`
+      );
+      if (target) target.focus({ preventScroll: true });
     }
     updateCapsule();
   }
@@ -417,8 +510,31 @@
     li.classList.add("leaving");
     setTimeout(() => {
       ensureToday({ notify: true });
-      todos = todos.filter((t) => t.id !== id);
+      const idx = todos.findIndex((t) => t.id === id);
+      if (idx === -1) return;
+      const snapshot = { ...todos[idx] };
+      todos.splice(idx, 1);
       commit();
+      const shortText =
+        snapshot.text.length > 12
+          ? `${snapshot.text.slice(0, 12)}…`
+          : snapshot.text;
+      showToast(`已删除「${shortText}」`, {
+        actionLabel: "撤销",
+        duration: 5000,
+        onAction: () => {
+          ensureToday({ notify: false });
+          if (todos.some((t) => t.id === snapshot.id)) {
+            hideToast();
+            return;
+          }
+          const insertAt = Math.min(idx, todos.length);
+          todos.splice(insertAt, 0, snapshot);
+          logic.normalizeTodos(todos, todayKey);
+          hideToast();
+          commit();
+        },
+      });
     }, 170);
   }
 
@@ -527,6 +643,59 @@
       exportBtn.disabled = false;
     }
   }
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      const incoming = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.todos)
+          ? parsed.todos
+          : null;
+      if (!incoming) {
+        showToast("备份文件格式不正确，需要待办列表 JSON", { duration: 4500 });
+        return;
+      }
+      ensureToday({ notify: true });
+      const { merged, added, skipped } = logic.mergeImportedTodos(
+        todos,
+        incoming
+      );
+      if (added === 0) {
+        showToast(
+          skipped > 0
+            ? `没有新待办可导入（跳过 ${skipped} 项重复或无效）`
+            : "备份文件中没有待办事项",
+          { duration: 3600 }
+        );
+        return;
+      }
+      todos = merged;
+      logic.normalizeTodos(todos, todayKey);
+      commit();
+      showToast(
+        skipped > 0
+          ? `已导入 ${added} 项（跳过 ${skipped} 项重复或无效）`
+          : `已导入 ${added} 项待办`,
+        { duration: 4000 }
+      );
+    } catch (err) {
+      console.error("import failed:", err);
+      showToast("导入失败：无法解析 JSON 文件", { duration: 4500 });
+    }
+  }
+
+  importBtn.addEventListener("click", () => {
+    importFileEl.value = "";
+    importFileEl.click();
+  });
+
+  importFileEl.addEventListener("change", () => {
+    const file = importFileEl.files && importFileEl.files[0];
+    if (file) handleImportFile(file);
+  });
 
   exportBtn.addEventListener("click", handleExport);
 

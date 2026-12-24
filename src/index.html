@@ -134,6 +134,20 @@
               清除已完成
             </button>
             <button
+              id="import-btn"
+              class="ghost-btn import-btn"
+              type="button"
+              title="从 JSON 备份文件导入待办（自动跳过重复项）"
+            >
+              导入
+            </button>
+            <input
+              id="import-file"
+              type="file"
+              accept=".json,application/json"
+              hidden
+            />
+            <button
               id="export-btn"
               class="ghost-btn export-btn"
               type="button"

@@ -239,3 +239,34 @@ test("a two-day scenario: daily list returns while one-off completion persists",
   // Clearing finished one-offs must not touch the daily tasks.
   assert.deepEqual(L.clearCompleted(todos).map((t) => t.id), ["w", "k"]);
 });
+
+test("mergeImportedTodos adds valid new items and skips duplicates or invalid rows", () => {
+  const existing = [daily({ id: "a", text: "喝水" })];
+  const incoming = [
+    { id: "a", text: "重复项" },
+    { id: "b", text: "  新单次任务  ", done: true, pinned: 1, createdAt: 10 },
+    { id: "c", text: "每天散步", repeat: "daily", done: true, doneOn: DAY1 },
+    { id: "b", text: "导入文件内部重复" },
+    { id: "", text: "无 id" },
+    { id: "d", text: "   " },
+    null,
+  ];
+  const { merged, added, skipped } = L.mergeImportedTodos(existing, incoming);
+  assert.equal(added, 2);
+  assert.equal(skipped, 5);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].text, "喝水");
+  assert.deepEqual(merged[1], {
+    id: "b",
+    text: "新单次任务",
+    done: true,
+    pinned: true,
+    createdAt: 10,
+    repeat: null,
+    doneOn: null,
+  });
+  assert.equal(merged[2].repeat, "daily");
+  assert.equal(merged[2].doneOn, DAY1);
+  // Original array must not be mutated.
+  assert.equal(existing.length, 1);
+});

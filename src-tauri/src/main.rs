@@ -505,14 +505,11 @@ fn save_current_position(app: &AppHandle) {
     }
 }
 
-/// True when at least ~35% of the card would be visible on some monitor, so a
-/// position remembered from an unplugged display is not restored off-screen.
-fn position_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
-    let Ok(size) = win.outer_size() else {
-        return false;
-    };
-    let (w, h) = (size.width as i64, size.height as i64);
-    if w == 0 || h == 0 {
+/// True when at least ~35% of the given physical rectangle would be visible
+/// on some monitor, so a position remembered from an unplugged display is not
+/// restored off-screen.
+fn rect_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32, w: i64, h: i64) -> bool {
+    if w <= 0 || h <= 0 {
         return false;
     }
     let Ok(monitors) = win.available_monitors() else {
@@ -526,6 +523,20 @@ fn position_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
         let overlap_h = ((y as i64 + h).min(mp.y as i64 + ms.height as i64) - (y as i64).max(mp.y as i64)).max(0);
         overlap_w * overlap_h * 100 >= win_area * 35
     })
+}
+
+fn position_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
+    let scale = monitor_scale_at(win, x, y);
+    let w = (WINDOW_W * scale).round() as i64;
+    let h = (WINDOW_H * scale).round() as i64;
+    rect_is_usable(win, x, y, w, h)
+}
+
+fn usable_card_position(win: &tauri::WebviewWindow, app: &AppHandle) -> Option<(i32, i32)> {
+    saved_window_state(app)
+        .filter(|state| position_is_usable(win, state.x, state.y))
+        .map(|state| (state.x, state.y))
+        .or_else(|| default_position(win))
 }
 
 /// Right edge of the primary monitor, slightly above vertical centre — the
@@ -640,11 +651,7 @@ fn show_initial(app: &AppHandle) {
     ensure_window_state(&win, app);
     pin_to_desktop(&win);
     if COLLAPSED.load(Ordering::SeqCst) {
-        let saved = saved_window_state(app);
-        let (card_x, card_y) = saved
-            .map(|state| (state.x, state.y))
-            .or_else(|| default_position(&win))
-            .unwrap_or((0, 0));
+        let (card_x, card_y) = usable_card_position(&win, app).unwrap_or((0, 0));
         snap_to_capsule(&win, card_x, card_y);
         show_without_focus(&win);
     } else {
@@ -658,11 +665,7 @@ fn show_capsule(app: &AppHandle) {
         return;
     };
     COLLAPSED.store(true, Ordering::SeqCst);
-    let saved = saved_window_state(app);
-    let (card_x, card_y) = saved
-        .map(|state| (state.x, state.y))
-        .or_else(|| default_position(&win))
-        .unwrap_or((0, 0));
+    let (card_x, card_y) = usable_card_position(&win, app).unwrap_or((0, 0));
     snap_to_capsule(&win, card_x, card_y);
     let _ = win.show();
     let _ = win.set_focus();

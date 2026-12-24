@@ -60,7 +60,9 @@
   let capsuleMode = false;
   let opacityPercent = 100;
   let opacitySaveTimer = null;
+  let opacityPanelHideTimer = null;
   let pendingNotice = null;
+  let justToggledId = null;
 
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -101,6 +103,12 @@
     const remaining = todos.filter((t) => !t.done).length;
     const allDone = todos.length > 0 && remaining === 0;
     capsuleEl.classList.toggle("done", allDone);
+    const daily = todos.filter((t) => logic.isDaily(t));
+    const progressBase = daily.length ? daily : todos;
+    const progress = progressBase.length
+      ? progressBase.filter((t) => t.done).length / progressBase.length
+      : 0;
+    capsuleEl.style.setProperty("--capsule-progress", progress.toFixed(3));
     if (todos.length === 0) {
       capsuleMetaEl.textContent = "还没有待办";
     } else if (allDone) {
@@ -154,6 +162,10 @@
       String(percent / 100)
     );
     opacityRangeEl.value = String(percent);
+    opacityRangeEl.style.setProperty(
+      "--range-fill",
+      `${((percent - 45) / 55) * 100}%`
+    );
     opacityValueEl.textContent = `${percent}%`;
     if (opts.persist) {
       // 立即在 localStorage 镜像一份，再立刻异步写入 settings.json。
@@ -198,14 +210,24 @@
 
   function openOpacityPanel() {
     if (capsuleMode) return;
+    clearTimeout(opacityPanelHideTimer);
+    opacityPanelHideTimer = null;
     opacityPanelEl.hidden = false;
     opacityBtn.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => opacityPanelEl.classList.add("open"));
   }
 
   function closeOpacityPanel() {
     if (opacityPanelEl.hidden) return;
-    opacityPanelEl.hidden = true;
     opacityBtn.setAttribute("aria-expanded", "false");
+    opacityPanelEl.classList.remove("open");
+    clearTimeout(opacityPanelHideTimer);
+    opacityPanelHideTimer = setTimeout(() => {
+      opacityPanelHideTimer = null;
+      if (!opacityPanelEl.classList.contains("open")) {
+        opacityPanelEl.hidden = true;
+      }
+    }, 220);
   }
 
   /* ---------- 持久化 ---------- */
@@ -306,6 +328,7 @@
       (t.done ? " done" : "") +
       (t.pinned ? " pinned" : "") +
       (daily ? " daily" : "") +
+      (t.id === justToggledId ? " toggled" : "") +
       (t.id === justAddedId ? " enter" : "");
     li.dataset.id = t.id;
 
@@ -327,6 +350,7 @@
       if (dateChanged && wasDone && daily) return;
       // 其余情况把点击应用到今天：未完成 → 今天完成；单次已完成 → 取消完成。
       logic.toggleTodo(t, todayKey);
+      justToggledId = t.id;
       commit();
     });
 
@@ -451,6 +475,16 @@
   function render() {
     const scrollTop = wrapEl.scrollTop;
     const focusState = captureFocus();
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    // FLIP：先记住旧位置，重排后把位移补成动画，让完成/置顶/删除后的排序变化是滑过去的。
+    const oldRects = new Map();
+    if (!capsuleMode && !reduceMotion) {
+      for (const el of wrapEl.querySelectorAll(".item[data-id]")) {
+        oldRects.set(el.dataset.id, el.getBoundingClientRect());
+      }
+    }
     const { daily, single } = logic.groupTodos(todos);
 
     dailyListEl.innerHTML = "";
@@ -497,6 +531,29 @@
       );
       if (target) target.focus({ preventScroll: true });
     }
+
+    if (oldRects.size) {
+      for (const el of wrapEl.querySelectorAll(".item[data-id]")) {
+        const before = oldRects.get(el.dataset.id);
+        if (!before || typeof el.animate !== "function") continue;
+        const after = el.getBoundingClientRect();
+        if (after.width === 0) continue;
+        const dx = before.left - after.left;
+        const dy = before.top - after.top;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: "translate(0, 0)" },
+          ],
+          {
+            duration: 320,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          }
+        );
+      }
+    }
+    justToggledId = null;
     updateCapsule();
   }
 

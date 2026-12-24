@@ -22,7 +22,7 @@ const CAPSULE_W: f64 = 176.0;
 const CAPSULE_H: f64 = 48.0;
 /// How long the CSS morph takes before the collapsed window snaps to the
 /// capsule rectangle (kept slightly longer than the CSS transition).
-const MORPH_SNAP_MS: u64 = 320;
+const MORPH_SNAP_MS: u64 = 340;
 /// Opacity range accepted from the slider (45% .. 100%).
 const MIN_OPACITY: f64 = 0.45;
 const DEFAULT_OPACITY: f64 = 1.0;

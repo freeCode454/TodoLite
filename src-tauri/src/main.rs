@@ -15,6 +15,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const WINDOW_W: f64 = 336.0;
 const WINDOW_H: f64 = 456.0;
+const MIN_WINDOW_W: f64 = 280.0;
+const MAX_WINDOW_W: f64 = 560.0;
+const MIN_WINDOW_H: f64 = 360.0;
+const MAX_WINDOW_H: f64 = 760.0;
 const EDGE_MARGIN: f64 = 20.0;
 /// Collapsed capsule size. It always sits at the top-right corner of the
 /// card's own window rectangle (not at the screen corner).
@@ -26,6 +30,10 @@ const MORPH_SNAP_MS: u64 = 340;
 /// Opacity range accepted from the slider (45% .. 100%).
 const MIN_OPACITY: f64 = 0.45;
 const DEFAULT_OPACITY: f64 = 1.0;
+/// Font size range accepted from the settings panel (px).
+const MIN_FONT_SIZE: f64 = 10.5;
+const MAX_FONT_SIZE: f64 = 16.0;
+const DEFAULT_FONT_SIZE: f64 = 12.5;
 /// Global shortcut that summons / hides the card. Shown in the tray tooltip,
 /// the close button tooltip and the README.
 const HOTKEY: &str = "Ctrl+Alt+Space";
@@ -86,13 +94,21 @@ struct SavedWindowState {
     collapsed: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 struct Settings {
     #[serde(default = "default_opacity")]
     opacity: f64,
     /// May be turned off from the appearance panel. Missing = enabled.
     #[serde(default = "default_autostart")]
     autostart: bool,
+    #[serde(default = "default_font_family")]
+    font_family: String,
+    #[serde(default = "default_font_size")]
+    font_size: f64,
+    #[serde(default = "default_window_width")]
+    window_width: f64,
+    #[serde(default = "default_window_height")]
+    window_height: f64,
 }
 
 fn default_opacity() -> f64 {
@@ -103,11 +119,31 @@ fn default_autostart() -> bool {
     true
 }
 
+fn default_font_family() -> String {
+    "system".to_string()
+}
+
+fn default_font_size() -> f64 {
+    DEFAULT_FONT_SIZE
+}
+
+fn default_window_width() -> f64 {
+    WINDOW_W
+}
+
+fn default_window_height() -> f64 {
+    WINDOW_H
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             opacity: DEFAULT_OPACITY,
             autostart: true,
+            font_family: default_font_family(),
+            font_size: DEFAULT_FONT_SIZE,
+            window_width: WINDOW_W,
+            window_height: WINDOW_H,
         }
     }
 }
@@ -121,6 +157,10 @@ struct UiState {
     /// restore the opacity from its localStorage mirror and write it back.
     opacity_saved: bool,
     autostart: bool,
+    font_family: String,
+    font_size: f64,
+    window_width: f64,
+    window_height: f64,
 }
 
 #[derive(Serialize)]
@@ -261,7 +301,27 @@ fn load_settings(app: &AppHandle) -> Settings {
         settings.opacity = DEFAULT_OPACITY;
     }
     settings.opacity = settings.opacity.clamp(MIN_OPACITY, 1.0);
+    if !matches!(settings.font_family.as_str(), "yahei" | "song" | "mono") {
+        settings.font_family = default_font_family();
+    }
+    if !settings.font_size.is_finite() {
+        settings.font_size = DEFAULT_FONT_SIZE;
+    }
+    settings.font_size = settings.font_size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    if !settings.window_width.is_finite() {
+        settings.window_width = WINDOW_W;
+    }
+    if !settings.window_height.is_finite() {
+        settings.window_height = WINDOW_H;
+    }
+    settings.window_width = settings.window_width.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
+    settings.window_height = settings.window_height.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
     settings
+}
+
+fn window_size(app: &AppHandle) -> (f64, f64) {
+    let settings = load_settings(app);
+    (settings.window_width, settings.window_height)
 }
 
 fn settings_were_saved(app: &AppHandle) -> bool {
@@ -302,6 +362,10 @@ fn get_ui_state(app: AppHandle) -> UiState {
         opacity: settings.opacity,
         opacity_saved: settings_were_saved(&app),
         autostart,
+        font_family: settings.font_family,
+        font_size: settings.font_size,
+        window_width: settings.window_width,
+        window_height: settings.window_height,
     }
 }
 
@@ -315,6 +379,62 @@ fn set_opacity(app: AppHandle, opacity: f64) -> Result<(), String> {
     let mut settings = load_settings(&app);
     settings.opacity = opacity.clamp(MIN_OPACITY, 1.0);
     save_settings(&app, &settings)
+}
+
+/// Persist the font family and size chosen in the settings panel.
+#[tauri::command]
+fn set_typography(app: AppHandle, family: String, size: f64) -> Result<(), String> {
+    if !size.is_finite() {
+        return Err("无效的字号数值".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.font_family = match family.as_str() {
+        "yahei" | "song" | "mono" => family,
+        _ => default_font_family(),
+    };
+    settings.font_size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    save_settings(&app, &settings)
+}
+
+/// Persist the card width/height and resize the window immediately when it is
+/// showing as a card (the capsule keeps its own fixed size).
+#[tauri::command]
+fn set_window_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    if !width.is_finite() || !height.is_finite() {
+        return Err("无效的窗口尺寸".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.window_width = width.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
+    settings.window_height = height.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
+    save_settings(&app, &settings)?;
+    if !COLLAPSED.load(Ordering::SeqCst) {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_size(tauri::LogicalSize::new(
+                settings.window_width,
+                settings.window_height,
+            ));
+            // Keep the resized card inside its monitor, keeping the usual edge margin.
+            if let (Ok(pos), Ok(size), Ok(Some(monitor))) = (
+                win.outer_position(),
+                win.outer_size(),
+                win.current_monitor(),
+            ) {
+                let mp = monitor.position();
+                let ms = monitor.size();
+                let margin = (EDGE_MARGIN * monitor.scale_factor()).round() as i32;
+                let min_x = mp.x + margin;
+                let max_x = (mp.x + ms.width as i32 - size.width as i32 - margin).max(min_x);
+                let min_y = mp.y + margin;
+                let max_y = (mp.y + ms.height as i32 - size.height as i32 - margin).max(min_y);
+                let x = pos.x.clamp(min_x, max_x);
+                let y = pos.y.clamp(min_y, max_y);
+                if x != pos.x || y != pos.y {
+                    let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Toggle "launch at login" from the appearance panel.
@@ -525,29 +645,31 @@ fn rect_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32, w: i64, h: i64) ->
     })
 }
 
-fn position_is_usable(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
+fn position_is_usable(win: &tauri::WebviewWindow, app: &AppHandle, x: i32, y: i32) -> bool {
     let scale = monitor_scale_at(win, x, y);
-    let w = (WINDOW_W * scale).round() as i64;
-    let h = (WINDOW_H * scale).round() as i64;
+    let (card_w, card_h) = window_size(app);
+    let w = (card_w * scale).round() as i64;
+    let h = (card_h * scale).round() as i64;
     rect_is_usable(win, x, y, w, h)
 }
 
 fn usable_card_position(win: &tauri::WebviewWindow, app: &AppHandle) -> Option<(i32, i32)> {
     saved_window_state(app)
-        .filter(|state| position_is_usable(win, state.x, state.y))
+        .filter(|state| position_is_usable(win, app, state.x, state.y))
         .map(|state| (state.x, state.y))
-        .or_else(|| default_position(win))
+        .or_else(|| default_position(win, app))
 }
 
 /// Right edge of the primary monitor, slightly above vertical centre — the
 /// original TodoLite resting spot.
-fn default_position(win: &tauri::WebviewWindow) -> Option<(i32, i32)> {
+fn default_position(win: &tauri::WebviewWindow, app: &AppHandle) -> Option<(i32, i32)> {
     let monitor = win.primary_monitor().ok().flatten()?;
     let scale = monitor.scale_factor();
     let msize = monitor.size();
     let mpos = monitor.position();
-    let w = (WINDOW_W * scale).round() as i32;
-    let h = (WINDOW_H * scale).round() as i32;
+    let (card_w, card_h) = window_size(app);
+    let w = (card_w * scale).round() as i32;
+    let h = (card_h * scale).round() as i32;
     let margin = (EDGE_MARGIN * scale).round() as i32;
     let x = mpos.x + msize.width as i32 - w - margin;
     let y = mpos.y + (msize.height as i32 - h) / 2 - (msize.height as i32 / 14);
@@ -556,12 +678,13 @@ fn default_position(win: &tauri::WebviewWindow) -> Option<(i32, i32)> {
 
 fn apply_initial_position(win: &tauri::WebviewWindow, app: &AppHandle) {
     // 隐藏创建时窗口尺寸可能退化为最小值，显示前显式恢复
-    let _ = win.set_size(tauri::LogicalSize::new(WINDOW_W, WINDOW_H));
+    let (card_w, card_h) = window_size(app);
+    let _ = win.set_size(tauri::LogicalSize::new(card_w, card_h));
     let saved = saved_window_state(app);
     let target = saved
-        .filter(|state| position_is_usable(win, state.x, state.y))
+        .filter(|state| position_is_usable(win, app, state.x, state.y))
         .map(|state| (state.x, state.y))
-        .or_else(|| default_position(win));
+        .or_else(|| default_position(win, app));
     if let Some((x, y)) = target {
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
     }
@@ -593,8 +716,8 @@ fn monitor_scale_at(win: &tauri::WebviewWindow, x: i32, y: i32) -> f64 {
 
 /// Top-left of the capsule window when the expanded card's top-left is
 /// `(x, y)`: the capsule sits at the card window's top-right corner.
-fn capsule_position_from_card(x: i32, y: i32, scale: f64) -> (i32, i32) {
-    let dx = ((WINDOW_W - CAPSULE_W) * scale).round() as i32;
+fn capsule_position_from_card(x: i32, y: i32, card_w: f64, scale: f64) -> (i32, i32) {
+    let dx = ((card_w - CAPSULE_W) * scale).round() as i32;
     (x + dx, y)
 }
 
@@ -607,9 +730,10 @@ fn pin_to_desktop(win: &tauri::WebviewWindow) {
 
 /// Snap the (already collapsed) window to the capsule rectangle anchored at
 /// the top-right of the remembered card position. No focus change.
-fn snap_to_capsule(win: &tauri::WebviewWindow, card_x: i32, card_y: i32) {
+fn snap_to_capsule(win: &tauri::WebviewWindow, app: &AppHandle, card_x: i32, card_y: i32) {
     let scale = monitor_scale_at(win, card_x, card_y);
-    let (cx, cy) = capsule_position_from_card(card_x, card_y, scale);
+    let (card_w, _) = window_size(app);
+    let (cx, cy) = capsule_position_from_card(card_x, card_y, card_w, scale);
     pin_to_desktop(win);
     let _ = win.set_size(tauri::LogicalSize::new(CAPSULE_W, CAPSULE_H));
     let _ = win.set_position(Position::Physical(PhysicalPosition::new(cx, cy)));
@@ -652,7 +776,7 @@ fn show_initial(app: &AppHandle) {
     pin_to_desktop(&win);
     if COLLAPSED.load(Ordering::SeqCst) {
         let (card_x, card_y) = usable_card_position(&win, app).unwrap_or((0, 0));
-        snap_to_capsule(&win, card_x, card_y);
+        snap_to_capsule(&win, app, card_x, card_y);
         show_without_focus(&win);
     } else {
         show_without_focus(&win);
@@ -666,7 +790,7 @@ fn show_capsule(app: &AppHandle) {
     };
     COLLAPSED.store(true, Ordering::SeqCst);
     let (card_x, card_y) = usable_card_position(&win, app).unwrap_or((0, 0));
-    snap_to_capsule(&win, card_x, card_y);
+    snap_to_capsule(&win, app, card_x, card_y);
     let _ = win.show();
     let _ = win.set_focus();
     pin_to_desktop(&win);
@@ -719,7 +843,7 @@ fn collapse_window_inner(app: &AppHandle) -> Result<(), String> {
             return;
         }
         if let Some(win) = app_clone.get_webview_window("main") {
-            snap_to_capsule(&win, card_x, card_y);
+            snap_to_capsule(&win, &app_clone, card_x, card_y);
         }
     });
     Ok(())
@@ -738,12 +862,13 @@ fn expand_window_inner(app: &AppHandle) -> Result<(), String> {
     // Cancel any pending "snap to capsule" timer from an interrupted collapse.
     MODE_GENERATION.fetch_add(1, Ordering::SeqCst);
     pin_to_desktop(&win);
-    let _ = win.set_size(tauri::LogicalSize::new(WINDOW_W, WINDOW_H));
+    let (card_w, card_h) = window_size(app);
+    let _ = win.set_size(tauri::LogicalSize::new(card_w, card_h));
     let saved = saved_window_state(app);
     let target = saved
-        .filter(|state| position_is_usable(&win, state.x, state.y))
+        .filter(|state| position_is_usable(&win, app, state.x, state.y))
         .map(|state| (state.x, state.y))
-        .or_else(|| default_position(&win));
+        .or_else(|| default_position(&win, app));
     if let Some((x, y)) = target {
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
         save_window_state(
@@ -896,6 +1021,8 @@ fn main() {
             runtime_info,
             get_ui_state,
             set_opacity,
+            set_typography,
+            set_window_size,
             set_autostart,
             collapse_window,
             expand_window

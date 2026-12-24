@@ -18,24 +18,48 @@
   const dailyMetaEl = $("#daily-meta");
   const singleMetaEl = $("#single-meta");
   const emptyEl = $("#empty");
-  const countEl = $("#count");
   const dateEl = $("#date");
   const clearBtn = $("#clear-done");
   const importBtn = $("#import-btn");
   const importFileEl = $("#import-file");
   const exportBtn = $("#export-btn");
-  const opacityBtn = $("#opacity-btn");
+  const addToggleBtn = $("#add-toggle");
+  const settingsBtn = $("#settings-btn");
   const collapseBtn = $("#collapse-btn");
   const closeBtn = $("#close-btn");
   const capsuleEl = $("#capsule");
   const capsuleMetaEl = $("#capsule-meta");
-  const opacityPanelEl = $("#opacity-panel");
+  const settingsPanelEl = $("#settings-panel");
+  const fontFamilyEl = $("#font-family");
+  const fontSizeRangeEl = $("#font-size-range");
+  const fontSizeValueEl = $("#font-size-value");
   const opacityRangeEl = $("#opacity-range");
   const opacityValueEl = $("#opacity-value");
+  const widthInputEl = $("#width-input");
+  const heightInputEl = $("#height-input");
+  const sizeValueEl = $("#size-value");
   const autostartToggle = $("#autostart-toggle");
   const toastEl = $("#toast");
   const toastTextEl = $("#toast-text");
   const toastActionEl = $("#toast-action");
+
+  const FONT_STACKS = {
+    system:
+      '"Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif',
+    yahei:
+      '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif',
+    song: '"Songti SC", "SimSun", "NSimSun", "Noto Serif CJK SC", serif',
+    mono: '"Cascadia Mono", "Consolas", "SFMono-Regular", "Microsoft YaHei UI", monospace',
+  };
+  const MIN_FONT_SIZE = 10.5;
+  const MAX_FONT_SIZE = 16;
+  const DEFAULT_FONT_SIZE = 12.5;
+  const MIN_WINDOW_W = 280;
+  const MAX_WINDOW_W = 560;
+  const MIN_WINDOW_H = 360;
+  const MAX_WINDOW_H = 760;
+  const DEFAULT_WINDOW_W = 336;
+  const DEFAULT_WINDOW_H = 456;
 
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -58,9 +82,15 @@
   let persistenceBlocked = false;
   // 胶囊形态（右上角）与卡片形态（桌面底层）之间切换。
   let capsuleMode = false;
+  let composerOpen = false;
   let opacityPercent = 100;
   let opacitySaveTimer = null;
-  let opacityPanelHideTimer = null;
+  let fontFamily = "system";
+  let fontSize = DEFAULT_FONT_SIZE;
+  let fontSaveTimer = null;
+  let windowWidth = DEFAULT_WINDOW_W;
+  let windowHeight = DEFAULT_WINDOW_H;
+  let settingsPanelHideTimer = null;
   let pendingNotice = null;
   let justToggledId = null;
 
@@ -131,7 +161,8 @@
     capsuleMode = next;
     document.body.classList.toggle("capsule-mode", capsuleMode);
     if (capsuleMode) {
-      closeOpacityPanel();
+      closeSettingsPanel();
+      setComposerOpen(false);
       hideToast();
       updateCapsule();
       if (document.activeElement !== capsuleEl) {
@@ -144,9 +175,11 @@
         pendingNotice = null;
         showToast(notice.text, { duration: notice.duration });
       }
-      requestAnimationFrame(() => {
-        if (!capsuleMode && document.hasFocus()) inputEl.focus();
-      });
+      if (composerOpen) {
+        requestAnimationFrame(() => {
+          if (!capsuleMode) inputEl.focus();
+        });
+      }
     }
   }
 
@@ -208,24 +241,153 @@
     persistOpacity();
   }
 
-  function openOpacityPanel() {
-    if (capsuleMode) return;
-    clearTimeout(opacityPanelHideTimer);
-    opacityPanelHideTimer = null;
-    opacityPanelEl.hidden = false;
-    opacityBtn.setAttribute("aria-expanded", "true");
-    requestAnimationFrame(() => opacityPanelEl.classList.add("open"));
+  /* ---------- 字体 / 字号 ---------- */
+  function applyTypography(family, size, opts = {}) {
+    const nextFamily = FONT_STACKS[family] ? family : "system";
+    const rawSize = Number(size);
+    const nextSize = Math.min(
+      MAX_FONT_SIZE,
+      Math.max(
+        MIN_FONT_SIZE,
+        Math.round(
+          (Number.isFinite(rawSize) ? rawSize : DEFAULT_FONT_SIZE) * 2
+        ) / 2
+      )
+    );
+    fontFamily = nextFamily;
+    fontSize = nextSize;
+    document.documentElement.style.setProperty(
+      "--app-font",
+      FONT_STACKS[nextFamily]
+    );
+    document.documentElement.style.setProperty("--font-size", `${nextSize}px`);
+    fontFamilyEl.value = nextFamily;
+    fontSizeRangeEl.value = String(nextSize);
+    fontSizeRangeEl.style.setProperty(
+      "--range-fill",
+      `${((nextSize - MIN_FONT_SIZE) / (MAX_FONT_SIZE - MIN_FONT_SIZE)) * 100}%`
+    );
+    fontSizeValueEl.textContent = `${nextSize}px`;
+    if (opts.persist) {
+      try {
+        localStorage.setItem("todolite.fontFamily", nextFamily);
+        localStorage.setItem("todolite.fontSize", String(nextSize));
+      } catch {
+        /* 浏览器预览兜底，忽略存储失败 */
+      }
+      scheduleFontSave();
+    }
   }
 
-  function closeOpacityPanel() {
-    if (opacityPanelEl.hidden) return;
-    opacityBtn.setAttribute("aria-expanded", "false");
-    opacityPanelEl.classList.remove("open");
-    clearTimeout(opacityPanelHideTimer);
-    opacityPanelHideTimer = setTimeout(() => {
-      opacityPanelHideTimer = null;
-      if (!opacityPanelEl.classList.contains("open")) {
-        opacityPanelEl.hidden = true;
+  async function persistTypography() {
+    clearTimeout(fontSaveTimer);
+    fontSaveTimer = null;
+    try {
+      localStorage.setItem("todolite.fontFamily", fontFamily);
+      localStorage.setItem("todolite.fontSize", String(fontSize));
+    } catch {
+      /* 浏览器预览兜底，忽略存储失败 */
+    }
+    if (!invoke) return;
+    try {
+      await invoke("set_typography", { family: fontFamily, size: fontSize });
+    } catch (err) {
+      console.error("set_typography failed:", err);
+      showToast("字体设置保存失败", { duration: 3000 });
+    }
+  }
+
+  function scheduleFontSave() {
+    clearTimeout(fontSaveTimer);
+    fontSaveTimer = setTimeout(persistTypography, 150);
+  }
+
+  function flushFontSave() {
+    if (!fontSaveTimer) return;
+    clearTimeout(fontSaveTimer);
+    fontSaveTimer = null;
+    persistTypography();
+  }
+
+  /* ---------- 窗口尺寸 ---------- */
+  function applyWindowSize(width, height, opts = {}) {
+    const rawW = Number(width);
+    const rawH = Number(height);
+    const nextW = Math.min(
+      MAX_WINDOW_W,
+      Math.max(
+        MIN_WINDOW_W,
+        Math.round(Number.isFinite(rawW) ? rawW : windowWidth)
+      )
+    );
+    const nextH = Math.min(
+      MAX_WINDOW_H,
+      Math.max(
+        MIN_WINDOW_H,
+        Math.round(Number.isFinite(rawH) ? rawH : windowHeight)
+      )
+    );
+    windowWidth = nextW;
+    windowHeight = nextH;
+    widthInputEl.value = String(nextW);
+    heightInputEl.value = String(nextH);
+    sizeValueEl.textContent = `${nextW} × ${nextH}`;
+    if (opts.persist) {
+      try {
+        localStorage.setItem("todolite.windowWidth", String(nextW));
+        localStorage.setItem("todolite.windowHeight", String(nextH));
+      } catch {
+        /* 浏览器预览兜底，忽略存储失败 */
+      }
+      if (invoke) {
+        invoke("set_window_size", { width: nextW, height: nextH }).catch(
+          (err) => {
+            console.error("set_window_size failed:", err);
+            showToast("窗口尺寸保存失败", { duration: 3000 });
+          }
+        );
+      }
+    }
+  }
+
+  /* ---------- 底部输入区开关 ---------- */
+  function setComposerOpen(open) {
+    const next = !!open;
+    if (next && capsuleMode) return;
+    if (next === composerOpen) return;
+    composerOpen = next;
+    document.body.classList.toggle("composing", composerOpen);
+    addToggleBtn.setAttribute("aria-expanded", String(composerOpen));
+    if (composerOpen) {
+      closeSettingsPanel();
+      requestAnimationFrame(() => {
+        if (!capsuleMode) inputEl.focus();
+      });
+    } else if (document.activeElement === inputEl) {
+      inputEl.blur();
+    }
+  }
+
+  /* ---------- 设置浮层 ---------- */
+  function openSettingsPanel() {
+    if (capsuleMode) return;
+    if (composerOpen) setComposerOpen(false);
+    clearTimeout(settingsPanelHideTimer);
+    settingsPanelHideTimer = null;
+    settingsPanelEl.hidden = false;
+    settingsBtn.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => settingsPanelEl.classList.add("open"));
+  }
+
+  function closeSettingsPanel() {
+    if (settingsPanelEl.hidden) return;
+    settingsBtn.setAttribute("aria-expanded", "false");
+    settingsPanelEl.classList.remove("open");
+    clearTimeout(settingsPanelHideTimer);
+    settingsPanelHideTimer = setTimeout(() => {
+      settingsPanelHideTimer = null;
+      if (!settingsPanelEl.classList.contains("open")) {
+        settingsPanelEl.hidden = true;
       }
     }, 220);
   }
@@ -511,11 +673,7 @@
       singleMetaEl.title = `共 ${single.length} 项单次待办`;
     }
 
-    const remaining = todos.filter((t) => !t.done).length;
-    countEl.textContent = `剩余 ${remaining} 项`;
-
     const doneSingle = single.filter((t) => t.done).length;
-    clearBtn.classList.toggle("is-visible", doneSingle > 0);
     clearBtn.disabled = doneSingle === 0;
 
     emptyEl.classList.toggle("show", todos.length === 0);
@@ -631,8 +789,11 @@
 
   inputEl.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      inputEl.value = "";
-      inputEl.blur();
+      if (inputEl.value) {
+        inputEl.value = "";
+      } else {
+        setComposerOpen(false);
+      }
     }
   });
 
@@ -760,10 +921,24 @@
     if (getCurrentWindow) getCurrentWindow().close();
   });
 
-  /* ---------- 胶囊 / 不透明度交互 ---------- */
-  opacityBtn.addEventListener("click", () => {
-    if (opacityPanelEl.hidden) openOpacityPanel();
-    else closeOpacityPanel();
+  /* ---------- 添加开关 / 设置面板交互 ---------- */
+  addToggleBtn.addEventListener("click", () => {
+    setComposerOpen(!composerOpen);
+  });
+  settingsBtn.addEventListener("click", () => {
+    if (settingsPanelEl.hidden) openSettingsPanel();
+    else closeSettingsPanel();
+  });
+  fontFamilyEl.addEventListener("change", () => {
+    applyTypography(fontFamilyEl.value, fontSize, { persist: true });
+    persistTypography();
+  });
+  fontSizeRangeEl.addEventListener("input", () => {
+    applyTypography(fontFamily, fontSizeRangeEl.value, { persist: true });
+  });
+  fontSizeRangeEl.addEventListener("change", () => {
+    applyTypography(fontFamily, fontSizeRangeEl.value, { persist: true });
+    persistTypography();
   });
   opacityRangeEl.addEventListener("input", () => {
     applyOpacity(opacityRangeEl.value, { persist: true });
@@ -773,6 +948,20 @@
     // 松开滑块的那一刻立即落盘，不等防抖，避免随后马上退出丢失设置。
     persistOpacity();
   });
+  widthInputEl.addEventListener("change", () => {
+    applyWindowSize(widthInputEl.value, heightInputEl.value, { persist: true });
+  });
+  heightInputEl.addEventListener("change", () => {
+    applyWindowSize(widthInputEl.value, heightInputEl.value, { persist: true });
+  });
+  for (const sizeInput of [widthInputEl, heightInputEl]) {
+    sizeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sizeInput.blur();
+      }
+    });
+  }
   autostartToggle.addEventListener("change", async () => {
     const desired = autostartToggle.checked;
     autostartToggle.disabled = true;
@@ -793,15 +982,19 @@
     }
   });
   document.addEventListener("pointerdown", (e) => {
-    if (opacityPanelEl.hidden) return;
-    if (opacityPanelEl.contains(e.target) || opacityBtn.contains(e.target)) return;
-    closeOpacityPanel();
+    if (settingsPanelEl.hidden) return;
+    if (settingsPanelEl.contains(e.target) || settingsBtn.contains(e.target)) return;
+    closeSettingsPanel();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !opacityPanelEl.hidden) closeOpacityPanel();
+    if (e.key !== "Escape") return;
+    if (!settingsPanelEl.hidden) closeSettingsPanel();
+    else if (composerOpen && document.activeElement !== inputEl) {
+      setComposerOpen(false);
+    }
   });
   collapseBtn.addEventListener("click", async () => {
-    closeOpacityPanel();
+    closeSettingsPanel();
     if (!invoke) {
       applyMode(true);
       return;
@@ -838,25 +1031,28 @@
   setInterval(() => ensureToday({ notify: true }), TICK_MS);
   window.addEventListener("focus", () => {
     ensureToday({ notify: true });
-    // 通过快捷键 / 托盘 / 再次启动把窗口唤出时，直接把光标放进输入框：
-    // 呼出后第一件事敲字回车，就能记下一项。胶囊形态下聚焦胶囊本身。
+    // 胶囊形态下聚焦胶囊本身；卡片形态只有输入区展开时才把光标放回输入框。
     if (capsuleMode) {
       if (document.activeElement !== capsuleEl) {
         capsuleEl.focus({ preventScroll: true });
       }
       return;
     }
-    if (document.activeElement !== inputEl) inputEl.focus();
+    if (composerOpen && document.activeElement !== inputEl) inputEl.focus();
   });
   window.addEventListener("blur", () => {
     // 失焦后窗口会退回桌面底层：收掉浮层，并让输入框/按钮失去焦点，
     // 避免卡片明明不在前台却还留着蓝色聚焦框。
     flushOpacitySave();
-    closeOpacityPanel();
+    flushFontSave();
+    closeSettingsPanel();
     const active = document.activeElement;
     if (active && typeof active.blur === "function") active.blur();
   });
-  window.addEventListener("pagehide", flushOpacitySave);
+  window.addEventListener("pagehide", () => {
+    flushOpacitySave();
+    flushFontSave();
+  });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ensureToday({ notify: true });
   });
@@ -883,20 +1079,47 @@
 
     let storedOpacity = NaN;
     let storedAutostart = null;
+    let storedFontFamily = null;
+    let storedFontSize = NaN;
+    let storedWindowW = NaN;
+    let storedWindowH = NaN;
     try {
       storedOpacity = Number(localStorage.getItem("todolite.opacity"));
       storedAutostart = localStorage.getItem("todolite.autostart");
+      storedFontFamily = localStorage.getItem("todolite.fontFamily");
+      storedFontSize = Number(localStorage.getItem("todolite.fontSize"));
+      storedWindowW = Number(localStorage.getItem("todolite.windowWidth"));
+      storedWindowH = Number(localStorage.getItem("todolite.windowHeight"));
     } catch {
       /* 浏览器预览兜底，忽略存储读取失败 */
     }
     const hasStoredOpacity =
       Number.isFinite(storedOpacity) && storedOpacity >= 45 && storedOpacity <= 100;
+    const validStoredFontFamily = FONT_STACKS[storedFontFamily]
+      ? storedFontFamily
+      : null;
+    const hasStoredFontSize =
+      Number.isFinite(storedFontSize) &&
+      storedFontSize >= MIN_FONT_SIZE &&
+      storedFontSize <= MAX_FONT_SIZE;
+    const hasStoredWindowW =
+      Number.isFinite(storedWindowW) &&
+      storedWindowW >= MIN_WINDOW_W &&
+      storedWindowW <= MAX_WINDOW_W;
+    const hasStoredWindowH =
+      Number.isFinite(storedWindowH) &&
+      storedWindowH >= MIN_WINDOW_H &&
+      storedWindowH <= MAX_WINDOW_H;
 
     let uiState = {
       collapsed: false,
       opacity: hasStoredOpacity ? storedOpacity / 100 : 1,
       opacitySaved: false,
       autostart: storedAutostart !== "false",
+      fontFamily: validStoredFontFamily || "system",
+      fontSize: hasStoredFontSize ? storedFontSize : DEFAULT_FONT_SIZE,
+      windowWidth: hasStoredWindowW ? storedWindowW : DEFAULT_WINDOW_W,
+      windowHeight: hasStoredWindowH ? storedWindowH : DEFAULT_WINDOW_H,
     };
     if (invoke) {
       try {
@@ -914,6 +1137,53 @@
     }
     applyOpacity(Math.round(startOpacity * 100));
     if (invoke && !uiState.opacitySaved && hasStoredOpacity) persistOpacity();
+
+    const useStoredPrefs = !invoke || uiState.opacitySaved === false;
+    const startFontFamily =
+      useStoredPrefs && validStoredFontFamily
+        ? validStoredFontFamily
+        : FONT_STACKS[uiState.fontFamily]
+          ? uiState.fontFamily
+          : "system";
+    const uiFontSize = Number(uiState.fontSize);
+    const startFontSize =
+      useStoredPrefs && hasStoredFontSize
+        ? storedFontSize
+        : Number.isFinite(uiFontSize)
+          ? uiFontSize
+          : DEFAULT_FONT_SIZE;
+    applyTypography(startFontFamily, startFontSize);
+    if (
+      invoke &&
+      !uiState.opacitySaved &&
+      (validStoredFontFamily || hasStoredFontSize)
+    ) {
+      persistTypography();
+    }
+
+    const uiWindowW = Number(uiState.windowWidth);
+    const uiWindowH = Number(uiState.windowHeight);
+    const startWindowW =
+      useStoredPrefs && hasStoredWindowW
+        ? storedWindowW
+        : Number.isFinite(uiWindowW)
+          ? uiWindowW
+          : DEFAULT_WINDOW_W;
+    const startWindowH =
+      useStoredPrefs && hasStoredWindowH
+        ? storedWindowH
+        : Number.isFinite(uiWindowH)
+          ? uiWindowH
+          : DEFAULT_WINDOW_H;
+    applyWindowSize(startWindowW, startWindowH);
+    if (
+      invoke &&
+      !uiState.opacitySaved &&
+      (hasStoredWindowW || hasStoredWindowH)
+    ) {
+      applyWindowSize(startWindowW, startWindowH, { persist: true });
+    }
+
     autostartToggle.checked = uiState.autostart !== false;
     if (uiState.collapsed || window.innerWidth <= 240) applyMode(true);
 
@@ -925,9 +1195,6 @@
 
     render();
     document.body.classList.add("ready");
-    // 启动时卡片安静地贴在桌面底层，不抢焦点、也不显示假聚焦的蓝框；
-    // 用户点击卡片或快捷键唤出时，window 的 focus 事件会把光标放进输入框。
-    if (!capsuleMode && document.hasFocus()) inputEl.focus();
 
     let hotkeyOk = true;
     if (invoke) {

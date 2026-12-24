@@ -16,17 +16,31 @@
           </div>
           <div class="topbar-actions">
             <button
-              id="opacity-btn"
+              id="add-toggle"
+              class="icon-btn add-toggle"
+              type="button"
+              title="添加待办"
+              aria-label="添加待办"
+              aria-expanded="false"
+              aria-controls="add-form"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button
+              id="settings-btn"
               class="icon-btn"
               type="button"
-              title="调整背景不透明度（文字始终清晰）"
-              aria-label="调整背景不透明度"
+              title="设置"
+              aria-label="设置"
               aria-expanded="false"
-              aria-controls="opacity-panel"
+              aria-controls="settings-panel"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
-                <circle cx="12" cy="12" r="8.5" />
-                <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                <circle cx="15" cy="7" r="2" />
+                <circle cx="9" cy="17" r="2" />
               </svg>
             </button>
             <button
@@ -54,38 +68,6 @@
             </button>
           </div>
         </header>
-
-        <form id="add-form" class="add-row" autocomplete="off">
-          <button
-            id="daily-toggle"
-            class="daily-toggle"
-            type="button"
-            aria-pressed="false"
-            title="每日重复：今天完成后，明天自动恢复为待完成"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m17 2 4 4-4 4" />
-              <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
-              <path d="m7 22-4-4 4-4" />
-              <path d="M21 13v1a4 4 0 0 1-4 4H3" />
-            </svg>
-            <span>每天</span>
-          </button>
-          <input
-            id="add-input"
-            class="add-input"
-            type="text"
-            placeholder="添加一项，回车保存…"
-            maxlength="120"
-            spellcheck="false"
-            aria-label="待办内容"
-          />
-          <button type="submit" class="add-btn" title="添加" aria-label="添加">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        </form>
 
         <main class="list-wrap">
           <section id="daily-section" class="group" aria-label="每日必做">
@@ -118,45 +100,45 @@
               <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
             </svg>
             <p>今天还没有待办</p>
-            <span>输入回车记下，点「每天」可设为每日重复</span>
+            <span>点右上角 + 记下一项，可设为每日重复</span>
           </div>
         </main>
 
-        <footer class="footer">
-          <span id="count">剩余 0 项</span>
-          <div class="footer-actions">
-            <button
-              id="clear-done"
-              class="ghost-btn clear-btn"
-              type="button"
-              title="清除已完成的单次待办（每日必做会保留）"
-            >
-              清除已完成
-            </button>
-            <button
-              id="import-btn"
-              class="ghost-btn import-btn"
-              type="button"
-              title="从 JSON 备份文件导入待办（自动跳过重复项）"
-            >
-              导入
-            </button>
-            <input
-              id="import-file"
-              type="file"
-              accept=".json,application/json"
-              hidden
-            />
-            <button
-              id="export-btn"
-              class="ghost-btn export-btn"
-              type="button"
-              title="把待办备份为 JSON 文件，保存到下载文件夹"
-            >
-              导出
-            </button>
+        <form id="add-form" class="composer" autocomplete="off">
+          <div class="composer-inner">
+            <div class="composer-box">
+              <button
+                id="daily-toggle"
+                class="daily-toggle"
+                type="button"
+                aria-pressed="false"
+                title="每日重复：今天完成后，明天自动恢复为待完成"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m17 2 4 4-4 4" />
+                  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                  <path d="m7 22-4-4 4-4" />
+                  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+                </svg>
+                <span>每天</span>
+              </button>
+              <input
+                id="add-input"
+                class="add-input"
+                type="text"
+                placeholder="添加一项，回车保存…"
+                maxlength="120"
+                spellcheck="false"
+                aria-label="待办内容"
+              />
+              <button type="submit" class="add-btn" title="添加" aria-label="添加">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            </div>
           </div>
-        </footer>
+        </form>
       </div>
 
       <button
@@ -174,32 +156,143 @@
         </svg>
       </button>
 
-      <div id="opacity-panel" class="opacity-panel" role="group" aria-label="窗口外观设置" hidden>
-        <div class="opacity-head">
-          <span class="opacity-title">背景不透明度</span>
-          <span id="opacity-value" class="opacity-value">100%</span>
-        </div>
-        <input
-          id="opacity-range"
-          class="opacity-range"
-          type="range"
-          min="45"
-          max="100"
-          step="1"
-          value="100"
-          aria-label="背景不透明度"
-        />
-        <div class="opacity-hint">
-          <span>更透明</span>
-          <span>更清晰</span>
-        </div>
-        <label class="autostart-row">
-          <span class="autostart-text">
-            <span class="autostart-title">开机自启</span>
-            <span class="autostart-desc">登录 Windows 后自动启动</span>
-          </span>
-          <input id="autostart-toggle" class="autostart-input" type="checkbox" />
-        </label>
+      <div id="settings-panel" class="settings-panel" role="dialog" aria-label="设置" hidden>
+        <section class="settings-section">
+          <label class="settings-row" for="font-family">
+            <span class="settings-title">字体</span>
+            <span class="select-wrap">
+              <select id="font-family" class="settings-select">
+                <option value="system">系统默认</option>
+                <option value="yahei">微软雅黑</option>
+                <option value="song">宋体</option>
+                <option value="mono">等宽</option>
+              </select>
+            </span>
+          </label>
+          <div class="settings-block">
+            <div class="settings-head">
+              <span class="settings-title">字号</span>
+              <span id="font-size-value" class="settings-value">12.5px</span>
+            </div>
+            <input
+              id="font-size-range"
+              class="range-input"
+              type="range"
+              min="10.5"
+              max="16"
+              step="0.5"
+              value="12.5"
+              aria-label="字体大小"
+            />
+            <div class="range-hint">
+              <span>小</span>
+              <span>大</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-block">
+            <div class="settings-head">
+              <span class="settings-title">背景不透明度</span>
+              <span id="opacity-value" class="settings-value">100%</span>
+            </div>
+            <input
+              id="opacity-range"
+              class="range-input"
+              type="range"
+              min="45"
+              max="100"
+              step="1"
+              value="100"
+              aria-label="背景不透明度"
+            />
+            <div class="range-hint">
+              <span>更透明</span>
+              <span>更清晰</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-block">
+            <div class="settings-head">
+              <span class="settings-title">窗口尺寸</span>
+              <span id="size-value" class="settings-value">336 × 456</span>
+            </div>
+            <div class="size-grid">
+              <label class="size-field">
+                <span>宽</span>
+                <input
+                  id="width-input"
+                  class="size-input"
+                  type="number"
+                  min="280"
+                  max="560"
+                  step="2"
+                  value="336"
+                  aria-label="窗口宽度"
+                />
+              </label>
+              <label class="size-field">
+                <span>高</span>
+                <input
+                  id="height-input"
+                  class="size-input"
+                  type="number"
+                  min="360"
+                  max="760"
+                  step="2"
+                  value="456"
+                  aria-label="窗口高度"
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <label class="autostart-row">
+            <span class="autostart-text">
+              <span class="autostart-title">开机自启</span>
+              <span class="autostart-desc">登录 Windows 后自动启动</span>
+            </span>
+            <input id="autostart-toggle" class="autostart-input" type="checkbox" />
+          </label>
+        </section>
+
+        <section class="settings-section settings-actions">
+          <button
+            id="clear-done"
+            class="settings-btn"
+            type="button"
+            title="清除已完成的单次待办（每日必做会保留）"
+          >
+            清除已完成
+          </button>
+          <button
+            id="import-btn"
+            class="settings-btn"
+            type="button"
+            title="从 JSON 备份文件导入待办（自动跳过重复项）"
+          >
+            导入
+          </button>
+          <button
+            id="export-btn"
+            class="settings-btn"
+            type="button"
+            title="把待办备份为 JSON 文件，保存到下载文件夹"
+          >
+            导出
+          </button>
+          <input
+            id="import-file"
+            type="file"
+            accept=".json,application/json"
+            hidden
+          />
+        </section>
       </div>
 
       <div id="toast" class="toast">

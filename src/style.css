@@ -11,6 +11,7 @@
   --app-font: "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
     "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
   --font-size: 12.5px;
+  --app-radius: 0px;
 
   /* ---- 表面与分隔 ---- */
   --card-bg: linear-gradient(168deg, #ffffff 0%, #f6f6f8 56%, #efeef2 100%);
@@ -37,13 +38,9 @@
   --input-focus: #ffffff;
   --input-focus-border: rgba(60, 60, 67, 0.22);
   --input-focus-ring: rgba(60, 60, 67, 0.07);
-  --focus-lift: 0 4px 12px rgba(0, 0, 0, 0.05);
   --scrollbar: rgba(60, 60, 67, 0.28);
 
   /* ---- 实心元素（添加按钮 / 勾选态） ---- */
-  --btn-bg: #1d1d1f;
-  --btn-bg-hover: #2c2c2e;
-  --btn-fg: #ffffff;
 
   /* ---- 浮层（提示条 / 设置面板） ---- */
   --toast-bg: rgba(28, 28, 30, 0.9);
@@ -57,7 +54,6 @@
   --range-thumb-border: rgba(0, 0, 0, 0.16);
 
   /* ---- 阴影 ---- */
-  --shadow-btn: 0 6px 14px rgba(0, 0, 0, 0.18);
 
   /* ---- 运行期变量（由 JS 写入） ---- */
   --widget-opacity: 1;
@@ -102,12 +98,8 @@
     --input-focus: rgba(255, 255, 255, 0.12);
     --input-focus-border: rgba(255, 255, 255, 0.24);
     --input-focus-ring: rgba(255, 255, 255, 0.07);
-    --focus-lift: 0 4px 14px rgba(0, 0, 0, 0.28);
     --scrollbar: rgba(255, 255, 255, 0.22);
 
-    --btn-bg: #f5f5f7;
-    --btn-bg-hover: #ffffff;
-    --btn-fg: #1c1c1e;
 
     --toast-bg: rgba(58, 58, 60, 0.92);
     --toast-fg: #f5f5f7;
@@ -119,7 +111,6 @@
     --range-thumb: #f5f5f7;
     --range-thumb-border: rgba(255, 255, 255, 0.22);
 
-    --shadow-btn: 0 6px 16px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -191,7 +182,7 @@ body.ready .list-wrap {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 0;
+  border-radius: var(--app-radius);
   background: transparent;
   overflow: hidden;
   transform-origin: top right;
@@ -204,7 +195,7 @@ body.ready .list-wrap {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 0;
+  border-radius: inherit;
   background: var(--card-sheen), var(--card-bg);
   opacity: var(--widget-opacity, 1);
   transition: opacity 0.18s ease;
@@ -234,19 +225,17 @@ body.ready .list-wrap {
 /* 主标题：全界面唯一使用 600 字重的正文元素，确立第一层级 */
 .topbar h1 {
   margin: 0;
-  font-size: calc(var(--font-size) + 0.5px);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.35;
+  font-size: var(--font-size);
+  font-weight: 400;
+  line-height: 1.5;
   color: var(--text);
   white-space: nowrap;
 }
 
 .date {
-  font-size: calc(var(--font-size) + 0.5px);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.35;
+  font-size: var(--font-size);
+  font-weight: 400;
+  line-height: 1.5;
   color: var(--text);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -300,174 +289,6 @@ body.ready .list-wrap {
 .icon-btn[aria-expanded="true"] {
   background: var(--accent-soft);
   color: var(--text);
-}
-
-/* “+” 展开底部输入区时旋转为关闭符号 */
-.add-toggle[aria-expanded="true"] svg {
-  transform: rotate(45deg);
-}
-
-/* ---------- 底部输入区（点击右上角 + 展开） ---------- */
-.composer {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: grid-template-rows 0.26s var(--ease-out), opacity 0.16s ease,
-    visibility 0s linear 0.26s;
-}
-
-body.composing .composer {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: grid-template-rows 0.3s var(--ease-out), opacity 0.22s ease 0.04s,
-    visibility 0s linear 0s;
-}
-
-.composer-inner {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.composer-box {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 2px 12px 12px;
-  padding: 4px 4px 4px 6px;
-  border: 1px solid var(--line);
-  background: var(--input-bg);
-  transition: background 0.2s ease, border-color 0.2s ease,
-    box-shadow 0.22s ease;
-}
-
-.composer-box:hover {
-  background: var(--input-bg-hover);
-}
-
-.composer-box:focus-within {
-  background: var(--input-focus);
-  border-color: var(--input-focus-border);
-  box-shadow: 0 0 0 3px var(--input-focus-ring), var(--focus-lift);
-}
-
-.daily-toggle {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: calc(var(--font-size) - 1.5px);
-  font-weight: 400;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease,
-    transform 0.18s var(--ease-out);
-}
-
-.daily-toggle svg {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  transition: transform 0.34s var(--ease-out);
-}
-
-.daily-toggle:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.daily-toggle:active {
-  transform: scale(0.95);
-  transition-duration: 0.08s;
-}
-
-/* 每天模式开启：只用灰阶底色和细边框区分，不加颜色也不加粗 */
-.daily-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-.daily-toggle[aria-pressed="true"] svg {
-  transform: rotate(180deg);
-}
-
-.add-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 32px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size);
-  font-weight: 400;
-  color: var(--text);
-  user-select: text;
-}
-
-.add-input::placeholder {
-  color: var(--faint);
-  transition: color 0.2s ease;
-}
-
-.add-input:focus::placeholder {
-  color: var(--faint);
-}
-
-.add-btn {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  cursor: pointer;
-  transition: transform 0.18s var(--ease-out), box-shadow 0.18s ease,
-    background 0.16s ease;
-}
-
-.add-btn svg {
-  width: 13px;
-  height: 13px;
-  transition: transform 0.2s var(--ease-out);
-}
-
-.add-btn:hover {
-  transform: translateY(-1px);
-  background: var(--btn-bg-hover);
-  box-shadow: var(--shadow-btn);
-}
-
-.add-btn:hover svg {
-  transform: scale(1.06);
-}
-
-.add-btn:active {
-  transform: translateY(0) scale(0.92);
-  box-shadow: none;
-  transition-duration: 0.08s;
-}
-
-.add-btn:active svg {
-  transform: scale(0.9);
 }
 
 /* ---------- 列表 ---------- */
@@ -795,6 +616,10 @@ body.composing .composer {
   animation: edit-in 0.22s var(--ease-out) both;
 }
 
+.edit-input::placeholder {
+  color: var(--faint);
+}
+
 @keyframes edit-in {
   from {
     opacity: 0.5;
@@ -950,7 +775,7 @@ body.composing .composer {
   align-items: center;
   gap: 8px;
   padding: 10px 12px 10px 14px;
-  border-radius: 0;
+  border-radius: var(--app-radius);
   border: 1px solid var(--toast-border);
   background: var(--toast-bg);
   color: var(--toast-fg);
@@ -1017,10 +842,11 @@ body.composing .composer {
   height: 40px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 7px;
   padding: 0 11px 0 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--app-radius);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -1042,7 +868,7 @@ body.composing .composer {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 0;
+  border-radius: inherit;
   background: var(--card-sheen), var(--card-bg);
   opacity: var(--widget-opacity, 1);
 }
@@ -1108,31 +934,6 @@ body.capsule-mode .capsule {
   white-space: nowrap;
 }
 
-.capsule-meta {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(var(--font-size) - 2px);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.capsule-chevron {
-  flex: 0 0 auto;
-  width: 11px;
-  height: 11px;
-  color: var(--muted);
-  transition: transform 0.24s var(--ease-out), color 0.16s ease;
-}
-
-.capsule:hover .capsule-chevron {
-  color: var(--text);
-  transform: translateY(1.5px);
-}
-
 body.capsule-mode .capsule:active {
   transform: scale(0.975);
   transition-duration: 0.1s;
@@ -1148,8 +949,8 @@ body.capsule-mode .capsule:active {
   max-width: calc(100% - 20px);
   max-height: calc(100% - 58px);
   overflow-y: auto;
-  padding: 4px 12px 12px;
-  border-radius: 0;
+  padding: 2px 12px 10px;
+  border-radius: var(--app-radius);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   box-shadow: var(--panel-shadow);
@@ -1177,6 +978,42 @@ body.capsule-mode .capsule:active {
   display: none;
 }
 
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 0;
+}
+
+.settings-header .settings-title {
+  font-size: var(--font-size);
+}
+
+.settings-link-btn {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: calc(var(--font-size) - 2px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease,
+    transform 0.16s var(--ease-out);
+}
+
+.settings-link-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.settings-link-btn:active {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
+}
+
 .settings-panel:hover {
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -1187,7 +1024,7 @@ body.capsule-mode .capsule:active {
 
 .settings-panel::-webkit-scrollbar-thumb {
   border-radius: 0;
-  background: transparent;
+  background: var(--line);
 }
 
 .settings-panel:hover::-webkit-scrollbar-thumb {
@@ -1197,14 +1034,14 @@ body.capsule-mode .capsule:active {
 .settings-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 0;
+  gap: 8px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 
 .settings-section:first-child {
   border-top: 0;
-  padding-top: 10px;
+  padding-top: 8px;
 }
 
 .settings-section:last-child {
@@ -1229,7 +1066,7 @@ body.capsule-mode .capsule:active {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .settings-title {
@@ -1355,7 +1192,7 @@ body.capsule-mode .capsule:active {
 .settings-btn {
   flex: 1 1 0;
   min-width: 0;
-  height: 28px;
+  height: 26px;
   padding: 0 6px;
   border: 1px solid var(--line);
   border-radius: 0;
@@ -1528,11 +1365,10 @@ body.capsule-mode .capsule:active {
 
 /* ---------- 统一的键盘焦点样式 ---------- */
 .icon-btn:focus-visible,
-.daily-toggle:focus-visible,
-.add-btn:focus-visible,
 .check:focus-visible,
 .act:focus-visible,
 .settings-btn:focus-visible,
+.settings-link-btn:focus-visible,
 .settings-select:focus-visible,
 .size-input:focus-visible,
 .toast-action:focus-visible,
@@ -1557,10 +1393,6 @@ body.capsule-mode .capsule:active {
     padding-inline: 14px 8px;
   }
 
-  .composer-box {
-    margin-inline: 10px;
-  }
-
   .list-wrap {
     padding-inline: 8px;
   }
@@ -1571,20 +1403,6 @@ body.capsule-mode .capsule:active {
 }
 
 @media (max-width: 292px) {
-  .daily-toggle span {
-    display: none;
-  }
-
-  .daily-toggle {
-    padding: 0 7px;
-  }
-
-  .composer-box {
-    gap: 2px;
-    margin-inline: 8px;
-    padding-inline: 4px;
-  }
-
   .list-wrap {
     padding-inline: 6px;
   }
@@ -1617,10 +1435,6 @@ body.capsule-mode .capsule:active {
     padding-block: 4px;
   }
 
-  .composer-box {
-    margin-bottom: 8px;
-  }
-
   .settings-panel {
     top: 42px;
     max-height: calc(100% - 50px);
@@ -1643,10 +1457,6 @@ body.capsule-mode .capsule:active {
 
   .item {
     min-height: 32px;
-  }
-
-  .composer-box {
-    margin-bottom: 6px;
   }
 
   .settings-panel {

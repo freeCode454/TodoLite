@@ -19,10 +19,8 @@
               id="add-toggle"
               class="icon-btn add-toggle"
               type="button"
-              title="添加待办"
-              aria-label="添加待办"
-              aria-expanded="false"
-              aria-controls="add-form"
+              title="新建待办"
+              aria-label="新建待办"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
                 <path d="M12 5v14M5 12h14" />
@@ -53,17 +51,6 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2.5" y="8" width="19" height="8" rx="4" />
                 <circle cx="7" cy="12" r="1.15" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-            <button
-              id="close-btn"
-              class="icon-btn"
-              type="button"
-              title="隐藏到托盘（Ctrl+Alt+Space 可再次呼出）"
-              aria-label="隐藏到托盘"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <path d="M18 6 6 18M6 6l12 12" />
               </svg>
             </button>
           </div>
@@ -100,45 +87,9 @@
               <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
             </svg>
             <p>今天还没有待办</p>
-            <span>点右上角 + 记下一项，可设为每日重复</span>
+            <span>点右上角 + 新建一项，双击填写内容</span>
           </div>
         </main>
-
-        <form id="add-form" class="composer" autocomplete="off">
-          <div class="composer-inner">
-            <div class="composer-box">
-              <button
-                id="daily-toggle"
-                class="daily-toggle"
-                type="button"
-                aria-pressed="false"
-                title="每日重复：今天完成后，明天自动恢复为待完成"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m17 2 4 4-4 4" />
-                  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
-                  <path d="m7 22-4-4 4-4" />
-                  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
-                </svg>
-                <span>每天</span>
-              </button>
-              <input
-                id="add-input"
-                class="add-input"
-                type="text"
-                placeholder="添加一项，回车保存…"
-                maxlength="120"
-                spellcheck="false"
-                aria-label="待办内容"
-              />
-              <button type="submit" class="add-btn" title="添加" aria-label="添加">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        </form>
       </div>
 
       <button
@@ -150,13 +101,20 @@
       >
         <span class="capsule-ring" aria-hidden="true"></span>
         <span class="capsule-title">今日待办</span>
-        <span id="capsule-meta" class="capsule-meta">还没有待办</span>
-        <svg class="capsule-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
       </button>
 
       <div id="settings-panel" class="settings-panel" role="dialog" aria-label="设置" hidden>
+        <div class="settings-header">
+          <span class="settings-title">设置</span>
+          <button
+            id="hide-btn"
+            class="settings-link-btn"
+            type="button"
+            title="隐藏到托盘（Ctrl+Alt+Space 可再次呼出）"
+          >
+            隐藏到托盘
+          </button>
+        </div>
         <section class="settings-section">
           <label class="settings-row" for="font-family">
             <span class="settings-title">字体</span>
@@ -247,6 +205,26 @@
                   aria-label="窗口高度"
                 />
               </label>
+            </div>
+          </div>
+          <div class="settings-block">
+            <div class="settings-head">
+              <span class="settings-title">边框弧度</span>
+              <span id="radius-value" class="settings-value">0px</span>
+            </div>
+            <input
+              id="radius-range"
+              class="range-input"
+              type="range"
+              min="0"
+              max="24"
+              step="1"
+              value="0"
+              aria-label="应用边框弧度"
+            />
+            <div class="range-hint">
+              <span>直角</span>
+              <span>圆润</span>
             </div>
           </div>
         </section>

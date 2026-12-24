@@ -8,9 +8,6 @@
 
   const $ = (s) => document.querySelector(s);
   const wrapEl = $(".list-wrap");
-  const formEl = $("#add-form");
-  const inputEl = $("#add-input");
-  const dailyToggle = $("#daily-toggle");
   const dailySectionEl = $("#daily-section");
   const singleSectionEl = $("#single-section");
   const dailyListEl = $("#daily-list");
@@ -25,16 +22,17 @@
   const exportBtn = $("#export-btn");
   const addToggleBtn = $("#add-toggle");
   const settingsBtn = $("#settings-btn");
+  const hideBtn = $("#hide-btn");
   const collapseBtn = $("#collapse-btn");
-  const closeBtn = $("#close-btn");
   const capsuleEl = $("#capsule");
-  const capsuleMetaEl = $("#capsule-meta");
   const settingsPanelEl = $("#settings-panel");
   const fontFamilyEl = $("#font-family");
   const fontSizeRangeEl = $("#font-size-range");
   const fontSizeValueEl = $("#font-size-value");
   const opacityRangeEl = $("#opacity-range");
   const opacityValueEl = $("#opacity-value");
+  const radiusRangeEl = $("#radius-range");
+  const radiusValueEl = $("#radius-value");
   const widthInputEl = $("#width-input");
   const heightInputEl = $("#height-input");
   const sizeValueEl = $("#size-value");
@@ -60,6 +58,9 @@
   const MAX_WINDOW_H = 760;
   const DEFAULT_WINDOW_W = 336;
   const DEFAULT_WINDOW_H = 456;
+  const MIN_RADIUS = 0;
+  const MAX_RADIUS = 24;
+  const DEFAULT_RADIUS = 0;
 
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -72,7 +73,6 @@
 
   let todos = [];
   let todayKey = logic.dateKey(new Date());
-  let dailyMode = false;
   let justAddedId = null;
   let exporting = false;
   let lastExportPath = null;
@@ -82,12 +82,13 @@
   let persistenceBlocked = false;
   // 胶囊形态（右上角）与卡片形态（桌面底层）之间切换。
   let capsuleMode = false;
-  let composerOpen = false;
   let opacityPercent = 100;
   let opacitySaveTimer = null;
   let fontFamily = "system";
   let fontSize = DEFAULT_FONT_SIZE;
   let fontSaveTimer = null;
+  let borderRadius = DEFAULT_RADIUS;
+  let radiusSaveTimer = null;
   let windowWidth = DEFAULT_WINDOW_W;
   let windowHeight = DEFAULT_WINDOW_H;
   let settingsPanelHideTimer = null;
@@ -139,17 +140,13 @@
       ? progressBase.filter((t) => t.done).length / progressBase.length
       : 0;
     capsuleEl.style.setProperty("--capsule-progress", progress.toFixed(3));
-    if (todos.length === 0) {
-      capsuleMetaEl.textContent = "还没有待办";
-    } else if (allDone) {
-      capsuleMetaEl.textContent = "全部完成";
-    } else {
-      capsuleMetaEl.textContent = `剩 ${remaining} 项`;
-    }
-    capsuleEl.setAttribute(
-      "aria-label",
-      `展开今日待办（${capsuleMetaEl.textContent}）`
-    );
+    const summary =
+      todos.length === 0
+        ? "还没有待办"
+        : allDone
+          ? "全部完成"
+          : `剩 ${remaining} 项`;
+    capsuleEl.setAttribute("aria-label", `展开今日待办（${summary}）`);
   }
 
   function applyMode(collapsed) {
@@ -162,7 +159,6 @@
     document.body.classList.toggle("capsule-mode", capsuleMode);
     if (capsuleMode) {
       closeSettingsPanel();
-      setComposerOpen(false);
       hideToast();
       updateCapsule();
       if (document.activeElement !== capsuleEl) {
@@ -174,11 +170,6 @@
         const notice = pendingNotice;
         pendingNotice = null;
         showToast(notice.text, { duration: notice.duration });
-      }
-      if (composerOpen) {
-        requestAnimationFrame(() => {
-          if (!capsuleMode) inputEl.focus();
-        });
       }
     }
   }
@@ -350,28 +341,66 @@
     }
   }
 
-  /* ---------- 底部输入区开关 ---------- */
-  function setComposerOpen(open) {
-    const next = !!open;
-    if (next && capsuleMode) return;
-    if (next === composerOpen) return;
-    composerOpen = next;
-    document.body.classList.toggle("composing", composerOpen);
-    addToggleBtn.setAttribute("aria-expanded", String(composerOpen));
-    if (composerOpen) {
-      closeSettingsPanel();
-      requestAnimationFrame(() => {
-        if (!capsuleMode) inputEl.focus();
-      });
-    } else if (document.activeElement === inputEl) {
-      inputEl.blur();
+  /* ---------- 边框弧度 ---------- */
+  function applyBorderRadius(value, opts = {}) {
+    const raw = Number(value);
+    const next = Math.min(
+      MAX_RADIUS,
+      Math.max(
+        MIN_RADIUS,
+        Math.round(Number.isFinite(raw) ? raw : DEFAULT_RADIUS)
+      )
+    );
+    borderRadius = next;
+    document.documentElement.style.setProperty("--app-radius", `${next}px`);
+    radiusRangeEl.value = String(next);
+    radiusRangeEl.style.setProperty(
+      "--range-fill",
+      `${((next - MIN_RADIUS) / (MAX_RADIUS - MIN_RADIUS)) * 100}%`
+    );
+    radiusValueEl.textContent = `${next}px`;
+    if (opts.persist) {
+      try {
+        localStorage.setItem("todolite.borderRadius", String(next));
+      } catch {
+        /* 浏览器预览兜底，忽略存储失败 */
+      }
+      scheduleRadiusSave();
     }
+  }
+
+  async function persistBorderRadius() {
+    clearTimeout(radiusSaveTimer);
+    radiusSaveTimer = null;
+    try {
+      localStorage.setItem("todolite.borderRadius", String(borderRadius));
+    } catch {
+      /* 浏览器预览兜底，忽略存储失败 */
+    }
+    if (!invoke) return;
+    try {
+      await invoke("set_border_radius", { radius: borderRadius });
+    } catch (err) {
+      console.error("set_border_radius failed:", err);
+      showToast("圆角设置保存失败", { duration: 3000 });
+    }
+  }
+
+  function scheduleRadiusSave() {
+    clearTimeout(radiusSaveTimer);
+    radiusSaveTimer = setTimeout(persistBorderRadius, 150);
+  }
+
+  function flushRadiusSave() {
+    if (!radiusSaveTimer) return;
+    clearTimeout(radiusSaveTimer);
+    radiusSaveTimer = null;
+    persistBorderRadius();
   }
 
   /* ---------- 设置浮层 ---------- */
   function openSettingsPanel() {
     if (capsuleMode) return;
-    if (composerOpen) setComposerOpen(false);
     clearTimeout(settingsPanelHideTimer);
     settingsPanelHideTimer = null;
     settingsPanelEl.hidden = false;
@@ -524,7 +553,11 @@
         ? "每日任务 · 双击编辑，今天已完成，明天自动恢复"
         : "每日任务 · 双击编辑，今天完成后明天自动恢复"
       : "双击编辑";
-    text.addEventListener("dblclick", () => startInlineEdit(t, li, text));
+    li.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button") || li.querySelector(".edit-input")) return;
+      const textEl = li.querySelector(".text");
+      if (textEl) startInlineEdit(t, li, textEl);
+    });
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -580,6 +613,7 @@
     input.type = "text";
     input.className = "edit-input";
     input.value = todo.text;
+    input.placeholder = "填写待办内容…";
     input.maxLength = 120;
     input.spellcheck = false;
     input.setAttribute("aria-label", "编辑待办内容");
@@ -648,6 +682,10 @@
       }
     }
     const { daily, single } = logic.groupTodos(todos);
+    // 空白待办（刚点 + 新建）固定排在整个列表最下方；填写内容后按正常规则排序。
+    const orderedSingle = single
+      .filter((t) => t.text.trim() !== "")
+      .concat(single.filter((t) => t.text.trim() === ""));
 
     dailyListEl.innerHTML = "";
     singleListEl.innerHTML = "";
@@ -655,7 +693,7 @@
     for (const t of daily) dailyFrag.appendChild(buildItem(t));
     dailyListEl.appendChild(dailyFrag);
     const singleFrag = document.createDocumentFragment();
-    for (const t of single) singleFrag.appendChild(buildItem(t));
+    for (const t of orderedSingle) singleFrag.appendChild(buildItem(t));
     singleListEl.appendChild(singleFrag);
 
     dailySectionEl.hidden = daily.length === 0;
@@ -730,11 +768,10 @@
       const snapshot = { ...todos[idx] };
       todos.splice(idx, 1);
       commit();
+      const trimmed = snapshot.text.trim();
       const shortText =
-        snapshot.text.length > 12
-          ? `${snapshot.text.slice(0, 12)}…`
-          : snapshot.text;
-      showToast(`已删除「${shortText}」`, {
+        trimmed.length > 12 ? `${trimmed.slice(0, 12)}…` : trimmed;
+      showToast(trimmed ? `已删除「${shortText}」` : "已删除待办", {
         actionLabel: "撤销",
         duration: 5000,
         onAction: () => {
@@ -752,50 +789,6 @@
       });
     }, 180);
   }
-
-  function setDailyMode(on) {
-    dailyMode = !!on;
-    dailyToggle.setAttribute("aria-pressed", String(dailyMode));
-    formEl.classList.toggle("daily-mode", dailyMode);
-    inputEl.placeholder = dailyMode
-      ? "添加每日任务，回车保存…"
-      : "添加一项，回车保存…";
-  }
-
-  dailyToggle.addEventListener("click", () => {
-    setDailyMode(!dailyMode);
-    inputEl.focus();
-  });
-
-  formEl.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const text = inputEl.value.trim();
-    if (!text) {
-      inputEl.focus();
-      return;
-    }
-    ensureToday({ notify: true });
-    const item = logic.createTodo(text, {
-      id: uid(),
-      daily: dailyMode,
-      createdAt: Date.now(),
-    });
-    todos.push(item);
-    justAddedId = item.id;
-    inputEl.value = "";
-    commit();
-    inputEl.focus();
-  });
-
-  inputEl.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (inputEl.value) {
-        inputEl.value = "";
-      } else {
-        setComposerOpen(false);
-      }
-    }
-  });
 
   clearBtn.addEventListener("click", () => {
     ensureToday({ notify: true });
@@ -917,13 +910,33 @@
 
   exportBtn.addEventListener("click", handleExport);
 
-  closeBtn.addEventListener("click", () => {
-    if (getCurrentWindow) getCurrentWindow().close();
+  hideBtn.addEventListener("click", async () => {
+    closeSettingsPanel();
+    if (invoke) {
+      try {
+        await invoke("hide_window");
+      } catch (err) {
+        console.error("hide_window failed:", err);
+        showToast("隐藏到托盘失败，请重试", { duration: 3000 });
+      }
+    } else if (getCurrentWindow) {
+      getCurrentWindow().close();
+    }
   });
 
-  /* ---------- 添加开关 / 设置面板交互 ---------- */
+  /* ---------- 新建空白待办 / 设置面板交互 ---------- */
   addToggleBtn.addEventListener("click", () => {
-    setComposerOpen(!composerOpen);
+    if (capsuleMode) return;
+    closeSettingsPanel();
+    ensureToday({ notify: true });
+    const item = logic.createTodo("", {
+      id: uid(),
+      daily: false,
+      createdAt: Date.now(),
+    });
+    todos.push(item);
+    justAddedId = item.id;
+    commit();
   });
   settingsBtn.addEventListener("click", () => {
     if (settingsPanelEl.hidden) openSettingsPanel();
@@ -947,6 +960,13 @@
     applyOpacity(opacityRangeEl.value, { persist: true });
     // 松开滑块的那一刻立即落盘，不等防抖，避免随后马上退出丢失设置。
     persistOpacity();
+  });
+  radiusRangeEl.addEventListener("input", () => {
+    applyBorderRadius(radiusRangeEl.value, { persist: true });
+  });
+  radiusRangeEl.addEventListener("change", () => {
+    applyBorderRadius(radiusRangeEl.value, { persist: true });
+    persistBorderRadius();
   });
   widthInputEl.addEventListener("change", () => {
     applyWindowSize(widthInputEl.value, heightInputEl.value, { persist: true });
@@ -989,9 +1009,6 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!settingsPanelEl.hidden) closeSettingsPanel();
-    else if (composerOpen && document.activeElement !== inputEl) {
-      setComposerOpen(false);
-    }
   });
   collapseBtn.addEventListener("click", async () => {
     closeSettingsPanel();
@@ -1031,20 +1048,17 @@
   setInterval(() => ensureToday({ notify: true }), TICK_MS);
   window.addEventListener("focus", () => {
     ensureToday({ notify: true });
-    // 胶囊形态下聚焦胶囊本身；卡片形态只有输入区展开时才把光标放回输入框。
-    if (capsuleMode) {
-      if (document.activeElement !== capsuleEl) {
-        capsuleEl.focus({ preventScroll: true });
-      }
-      return;
+    // 胶囊形态下聚焦胶囊本身；卡片形态不抢占输入焦点。
+    if (capsuleMode && document.activeElement !== capsuleEl) {
+      capsuleEl.focus({ preventScroll: true });
     }
-    if (composerOpen && document.activeElement !== inputEl) inputEl.focus();
   });
   window.addEventListener("blur", () => {
     // 失焦后窗口会退回桌面底层：收掉浮层，并让输入框/按钮失去焦点，
     // 避免卡片明明不在前台却还留着蓝色聚焦框。
     flushOpacitySave();
     flushFontSave();
+    flushRadiusSave();
     closeSettingsPanel();
     const active = document.activeElement;
     if (active && typeof active.blur === "function") active.blur();
@@ -1052,6 +1066,7 @@
   window.addEventListener("pagehide", () => {
     flushOpacitySave();
     flushFontSave();
+    flushRadiusSave();
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ensureToday({ notify: true });
@@ -1083,6 +1098,7 @@
     let storedFontSize = NaN;
     let storedWindowW = NaN;
     let storedWindowH = NaN;
+    let storedRadius = NaN;
     try {
       storedOpacity = Number(localStorage.getItem("todolite.opacity"));
       storedAutostart = localStorage.getItem("todolite.autostart");
@@ -1090,6 +1106,7 @@
       storedFontSize = Number(localStorage.getItem("todolite.fontSize"));
       storedWindowW = Number(localStorage.getItem("todolite.windowWidth"));
       storedWindowH = Number(localStorage.getItem("todolite.windowHeight"));
+      storedRadius = Number(localStorage.getItem("todolite.borderRadius"));
     } catch {
       /* 浏览器预览兜底，忽略存储读取失败 */
     }
@@ -1110,6 +1127,10 @@
       Number.isFinite(storedWindowH) &&
       storedWindowH >= MIN_WINDOW_H &&
       storedWindowH <= MAX_WINDOW_H;
+    const hasStoredRadius =
+      Number.isFinite(storedRadius) &&
+      storedRadius >= MIN_RADIUS &&
+      storedRadius <= MAX_RADIUS;
 
     let uiState = {
       collapsed: false,
@@ -1120,6 +1141,7 @@
       fontSize: hasStoredFontSize ? storedFontSize : DEFAULT_FONT_SIZE,
       windowWidth: hasStoredWindowW ? storedWindowW : DEFAULT_WINDOW_W,
       windowHeight: hasStoredWindowH ? storedWindowH : DEFAULT_WINDOW_H,
+      borderRadius: hasStoredRadius ? storedRadius : DEFAULT_RADIUS,
     };
     if (invoke) {
       try {
@@ -1184,6 +1206,18 @@
       applyWindowSize(startWindowW, startWindowH, { persist: true });
     }
 
+    const uiRadius = Number(uiState.borderRadius);
+    const startRadius =
+      useStoredPrefs && hasStoredRadius
+        ? storedRadius
+        : Number.isFinite(uiRadius)
+          ? uiRadius
+          : DEFAULT_RADIUS;
+    applyBorderRadius(startRadius);
+    if (invoke && !uiState.opacitySaved && hasStoredRadius) {
+      persistBorderRadius();
+    }
+
     autostartToggle.checked = uiState.autostart !== false;
     if (uiState.collapsed || window.innerWidth <= 240) applyMode(true);
 
@@ -1204,7 +1238,7 @@
       } catch (err) {
         console.error("runtime_info failed:", err);
       }
-      if (!hotkeyOk) closeBtn.title = "隐藏到托盘";
+      if (!hotkeyOk) hideBtn.title = "隐藏到托盘";
     }
 
     if (loaded.failed) {

@@ -34,6 +34,10 @@ const DEFAULT_OPACITY: f64 = 1.0;
 const MIN_FONT_SIZE: f64 = 10.5;
 const MAX_FONT_SIZE: f64 = 16.0;
 const DEFAULT_FONT_SIZE: f64 = 12.5;
+/// App corner radius range accepted from the settings panel (px).
+const MIN_BORDER_RADIUS: f64 = 0.0;
+const MAX_BORDER_RADIUS: f64 = 24.0;
+const DEFAULT_BORDER_RADIUS: f64 = 0.0;
 /// Global shortcut that summons / hides the card. Shown in the tray tooltip,
 /// the close button tooltip and the README.
 const HOTKEY: &str = "Ctrl+Alt+Space";
@@ -109,6 +113,8 @@ struct Settings {
     window_width: f64,
     #[serde(default = "default_window_height")]
     window_height: f64,
+    #[serde(default = "default_border_radius")]
+    border_radius: f64,
 }
 
 fn default_opacity() -> f64 {
@@ -135,6 +141,10 @@ fn default_window_height() -> f64 {
     WINDOW_H
 }
 
+fn default_border_radius() -> f64 {
+    DEFAULT_BORDER_RADIUS
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -144,6 +154,7 @@ impl Default for Settings {
             font_size: DEFAULT_FONT_SIZE,
             window_width: WINDOW_W,
             window_height: WINDOW_H,
+            border_radius: DEFAULT_BORDER_RADIUS,
         }
     }
 }
@@ -161,6 +172,7 @@ struct UiState {
     font_size: f64,
     window_width: f64,
     window_height: f64,
+    border_radius: f64,
 }
 
 #[derive(Serialize)]
@@ -316,6 +328,10 @@ fn load_settings(app: &AppHandle) -> Settings {
     }
     settings.window_width = settings.window_width.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
     settings.window_height = settings.window_height.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
+    if !settings.border_radius.is_finite() {
+        settings.border_radius = DEFAULT_BORDER_RADIUS;
+    }
+    settings.border_radius = settings.border_radius.clamp(MIN_BORDER_RADIUS, MAX_BORDER_RADIUS);
     settings
 }
 
@@ -366,6 +382,7 @@ fn get_ui_state(app: AppHandle) -> UiState {
         font_size: settings.font_size,
         window_width: settings.window_width,
         window_height: settings.window_height,
+        border_radius: settings.border_radius,
     }
 }
 
@@ -393,6 +410,17 @@ fn set_typography(app: AppHandle, family: String, size: f64) -> Result<(), Strin
         _ => default_font_family(),
     };
     settings.font_size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    save_settings(&app, &settings)
+}
+
+/// Persist the app corner radius chosen in the settings panel.
+#[tauri::command]
+fn set_border_radius(app: AppHandle, radius: f64) -> Result<(), String> {
+    if !radius.is_finite() {
+        return Err("无效的圆角数值".to_string());
+    }
+    let mut settings = load_settings(&app);
+    settings.border_radius = radius.clamp(MIN_BORDER_RADIUS, MAX_BORDER_RADIUS);
     save_settings(&app, &settings)
 }
 
@@ -768,6 +796,22 @@ fn show_without_focus(win: &tauri::WebviewWindow) {
     let _ = win.show();
 }
 
+/// Hide the window through Win32 so it works even when the initial show went
+/// through `show_without_focus` (which bypasses Tao's internal visible flag).
+fn hide_window_now(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        if let Ok(hwnd) = win.hwnd() {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            return;
+        }
+    }
+    let _ = win.hide();
+}
+
 fn show_initial(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;
@@ -889,6 +933,15 @@ fn expand_window_inner(app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn hide_window(app: AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    hide_window_now(&win);
+    Ok(())
+}
+
+#[tauri::command]
 fn collapse_window(app: AppHandle) -> Result<(), String> {
     collapse_window_inner(&app)
 }
@@ -911,7 +964,7 @@ fn toggle_from_shortcut(app: &AppHandle) {
     let visible = win.is_visible().unwrap_or(false);
     let focused = win.is_focused().unwrap_or(false);
     if visible && focused {
-        let _ = win.hide();
+        hide_window_now(&win);
     } else {
         raise_and_focus(app);
     }
@@ -923,7 +976,7 @@ fn toggle_from_tray(app: &AppHandle) {
         return;
     };
     if win.is_visible().unwrap_or(false) {
-        let _ = win.hide();
+        hide_window_now(&win);
     } else if COLLAPSED.load(Ordering::SeqCst) {
         show_capsule(app);
     } else {
@@ -1022,8 +1075,10 @@ fn main() {
             get_ui_state,
             set_opacity,
             set_typography,
+            set_border_radius,
             set_window_size,
             set_autostart,
+            hide_window,
             collapse_window,
             expand_window
         ])
@@ -1068,15 +1123,16 @@ fn main() {
                     // Closing only hides: the app stays alive in the tray and
                     // keeps its data. Use the tray menu's 退出 to really quit.
                     api.prevent_close();
-                    let _ = win_for_event.hide();
+                    hide_window_now(&win_for_event);
                 }
                 WindowEvent::Moved(pos) => {
                     let _ = tx.send(*pos);
                 }
                 WindowEvent::Focused(false) => {
-                    // The card only floats while it is being used; once focus
-                    // leaves, it drops back below every other window.
-                    if !COLLAPSED.load(Ordering::SeqCst) {
+                    // 失焦后保持窗口在桌面底层；正在隐藏时不再重复置底。
+                    if !COLLAPSED.load(Ordering::SeqCst)
+                        && win_for_event.is_visible().unwrap_or(false)
+                    {
                         let _ = win_for_event.set_always_on_bottom(true);
                     }
                 }

@@ -515,7 +515,7 @@
     countEl.textContent = `剩余 ${remaining} 项`;
 
     const doneSingle = single.filter((t) => t.done).length;
-    clearBtn.style.visibility = doneSingle > 0 ? "visible" : "hidden";
+    clearBtn.classList.toggle("is-visible", doneSingle > 0);
     clearBtn.disabled = doneSingle === 0;
 
     emptyEl.classList.toggle("show", todos.length === 0);
@@ -547,7 +547,7 @@
             { transform: "translate(0, 0)" },
           ],
           {
-            duration: 320,
+            duration: 340,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           }
         );
@@ -592,7 +592,7 @@
           commit();
         },
       });
-    }, 170);
+    }, 180);
   }
 
   function setDailyMode(on) {

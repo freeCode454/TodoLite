@@ -94,6 +94,9 @@
   let settingsPanelHideTimer = null;
   let pendingNotice = null;
   let justToggledId = null;
+  let capsuleDragStart = null;
+  let suppressCapsuleClick = false;
+  let suppressCapsuleTimer = null;
 
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1024,7 +1027,44 @@
       showToast("收起失败，请重试", { duration: 3000 });
     }
   });
-  capsuleEl.addEventListener("click", async () => {
+  capsuleEl.addEventListener("pointerdown", (e) => {
+    if (!capsuleMode || e.button !== 0 || !invoke) return;
+    capsuleDragStart = { x: e.screenX, y: e.screenY };
+    suppressCapsuleClick = false;
+    clearTimeout(suppressCapsuleTimer);
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!capsuleDragStart || !capsuleMode) return;
+    const dx = e.screenX - capsuleDragStart.x;
+    const dy = e.screenY - capsuleDragStart.y;
+    if (dx * dx + dy * dy < 16) return;
+    capsuleDragStart = null;
+    suppressCapsuleClick = true;
+    clearTimeout(suppressCapsuleTimer);
+    suppressCapsuleTimer = setTimeout(() => {
+      suppressCapsuleClick = false;
+    }, 700);
+    const win = getCurrentWindow ? getCurrentWindow() : null;
+    if (win && typeof win.startDragging === "function") {
+      Promise.resolve(win.startDragging()).catch((err) => {
+        console.error("startDragging failed:", err);
+        suppressCapsuleClick = false;
+      });
+    } else {
+      suppressCapsuleClick = false;
+    }
+  });
+  window.addEventListener("pointerup", () => {
+    capsuleDragStart = null;
+  });
+  window.addEventListener("pointercancel", () => {
+    capsuleDragStart = null;
+  });
+  capsuleEl.addEventListener("click", async (e) => {
+    if (suppressCapsuleClick && e.detail > 0) {
+      suppressCapsuleClick = false;
+      return;
+    }
     if (!invoke) {
       applyMode(false);
       return;

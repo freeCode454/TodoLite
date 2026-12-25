@@ -22,7 +22,7 @@ const MAX_WINDOW_H: f64 = 760.0;
 const EDGE_MARGIN: f64 = 20.0;
 /// Collapsed capsule size. It always sits at the top-right corner of the
 /// card's own window rectangle (not at the screen corner).
-const CAPSULE_W: f64 = 176.0;
+const CAPSULE_W: f64 = 112.0;
 const CAPSULE_H: f64 = 48.0;
 /// How long the CSS morph takes before the collapsed window snaps to the
 /// capsule rectangle (kept slightly longer than the CSS transition).
@@ -606,9 +606,32 @@ fn emit_window_mode(app: &AppHandle, mode: &str) {
     let _ = app.emit("window-mode", mode);
 }
 
+/// Save a physical window position as the expanded card's resting spot.
+/// While collapsed, the capsule may be dragged freely, so convert its
+/// top-left back to the card rectangle whose top-right corner anchors it.
+fn save_position_for_mode(app: &AppHandle, win: &tauri::WebviewWindow, pos: PhysicalPosition<i32>) {
+    let collapsed = COLLAPSED.load(Ordering::SeqCst);
+    let mut x = pos.x;
+    let y = pos.y;
+    if collapsed {
+        let scale = monitor_scale_at(win, pos.x, pos.y);
+        let (card_w, _) = window_size(app);
+        let dx = ((card_w - CAPSULE_W) * scale).round() as i32;
+        x = pos.x - dx;
+    }
+    save_window_state(
+        app,
+        SavedWindowState {
+            x,
+            y,
+            collapsed,
+        },
+    );
+}
+
 /// Dedicated saver thread: after the window stops moving for ~350 ms, write
-/// the latest position once (dragging fires `Moved` continuously). Moves while
-/// collapsed are ignored: `x/y` always remember the expanded card's spot.
+/// the latest position once (dragging fires `Moved` continuously). Both the
+/// card and the collapsed capsule can be dragged.
 fn start_position_saver(app: &AppHandle, rx: Receiver<PhysicalPosition<i32>>) {
     let app_owner = app.clone();
     std::thread::spawn(move || {
@@ -620,35 +643,17 @@ fn start_position_saver(app: &AppHandle, rx: Receiver<PhysicalPosition<i32>>) {
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            if !COLLAPSED.load(Ordering::SeqCst) {
-                save_window_state(
-                    &app_owner,
-                    SavedWindowState {
-                        x: pos.x,
-                        y: pos.y,
-                        collapsed: false,
-                    },
-                );
+            if let Some(win) = app_owner.get_webview_window("main") {
+                save_position_for_mode(&app_owner, &win, pos);
             }
         }
     });
 }
 
 fn save_current_position(app: &AppHandle) {
-    // Keep the expanded card's saved position untouched while collapsed.
-    if COLLAPSED.load(Ordering::SeqCst) {
-        return;
-    }
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(pos) = win.outer_position() {
-            save_window_state(
-                app,
-                SavedWindowState {
-                    x: pos.x,
-                    y: pos.y,
-                    collapsed: false,
-                },
-            );
+            save_position_for_mode(app, &win, pos);
         }
     }
 }

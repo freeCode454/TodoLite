@@ -207,7 +207,7 @@ body.ready .list-wrap {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 10px 6px 18px;
+  padding: 9px 10px 5px 18px;
   cursor: grab;
 }
 
@@ -838,19 +838,20 @@ body.ready .list-wrap {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 168px;
+  width: 104px;
   height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 11px 0 12px;
+  gap: 6px;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--app-radius);
   background: transparent;
   color: var(--text);
   font: inherit;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -935,6 +936,7 @@ body.capsule-mode .capsule {
 }
 
 body.capsule-mode .capsule:active {
+  cursor: grabbing;
   transform: scale(0.975);
   transition-duration: 0.1s;
 }
@@ -1396,10 +1398,6 @@ body.capsule-mode .capsule:active {
   .list-wrap {
     padding-inline: 8px;
   }
-
-  .capsule {
-    width: calc(100% - 8px);
-  }
 }
 
 @media (max-width: 292px) {
@@ -1422,7 +1420,7 @@ body.capsule-mode .capsule:active {
 
 @media (max-height: 400px) {
   .topbar {
-    padding-top: 10px;
+    padding-top: 7px;
   }
 
   .group + .group {
@@ -1452,7 +1450,7 @@ body.capsule-mode .capsule:active {
 
 @media (max-height: 300px) {
   .topbar {
-    padding-top: 7px;
+    padding-top: 5px;
   }
 
   .item {

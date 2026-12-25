@@ -353,18 +353,6 @@ body.ready .list-wrap {
   white-space: nowrap;
 }
 
-.group-icon {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 auto;
-  color: var(--faint);
-  transition: color 0.2s ease;
-}
-
-.group-head:hover .group-icon {
-  color: var(--muted);
-}
-
 .group-meta {
   display: inline-flex;
   align-items: center;

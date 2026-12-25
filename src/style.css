@@ -44,10 +44,11 @@
   /* ---- 实心元素（添加按钮 / 勾选态） ---- */
 
   /* ---- 浮层（提示条 / 设置面板） ---- */
-  --toast-bg: rgba(28, 28, 30, 0.9);
-  --toast-fg: #f5f5f7;
-  --toast-border: rgba(255, 255, 255, 0.14);
-  --toast-shadow: 0 14px 34px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.16);
+  --toast-bg: rgba(255, 255, 255, 0.86);
+  --toast-fg: var(--text);
+  --toast-border: rgba(0, 0, 0, 0.08);
+  --toast-action-hover: rgba(0, 0, 0, 0.06);
+  --toast-shadow: 0 10px 26px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
   --panel-bg: #ffffff;
   --panel-border: rgba(0, 0, 0, 0.08);
   --panel-shadow: 0 18px 44px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -102,10 +103,11 @@
     --scrollbar: rgba(255, 255, 255, 0.22);
 
 
-    --toast-bg: rgba(58, 58, 60, 0.92);
+    --toast-bg: rgba(50, 50, 54, 0.9);
     --toast-fg: #f5f5f7;
     --toast-border: rgba(255, 255, 255, 0.12);
-    --toast-shadow: 0 16px 38px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --toast-action-hover: rgba(255, 255, 255, 0.14);
+    --toast-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.26);
     --panel-bg: #242427;
     --panel-border: rgba(255, 255, 255, 0.12);
     --panel-shadow: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -827,7 +829,7 @@ body.ready .list-wrap {
 }
 
 .toast-action:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--toast-action-hover);
 }
 
 .toast-action:active {

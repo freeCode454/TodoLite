@@ -34,10 +34,11 @@ const DEFAULT_OPACITY: f64 = 1.0;
 const MIN_FONT_SIZE: f64 = 10.5;
 const MAX_FONT_SIZE: f64 = 16.0;
 const DEFAULT_FONT_SIZE: f64 = 12.5;
-/// App corner radius range accepted from the settings panel (px).
-const MIN_BORDER_RADIUS: f64 = 0.0;
-const MAX_BORDER_RADIUS: f64 = 24.0;
-const DEFAULT_BORDER_RADIUS: f64 = 0.0;
+/// Card / capsule corner radius range accepted from the settings panel (px).
+const MIN_RADIUS: f64 = 0.0;
+const MAX_RADIUS: f64 = 24.0;
+const DEFAULT_CARD_RADIUS: f64 = 0.0;
+const DEFAULT_CAPSULE_RADIUS: f64 = 0.0;
 /// Global shortcut that summons / hides the card. Shown in the tray tooltip,
 /// the close button tooltip and the README.
 const HOTKEY: &str = "Ctrl+Alt+Space";
@@ -113,8 +114,11 @@ struct Settings {
     window_width: f64,
     #[serde(default = "default_window_height")]
     window_height: f64,
-    #[serde(default = "default_border_radius")]
-    border_radius: f64,
+    /// `border_radius` is the legacy single-radius key; it now maps to the card.
+    #[serde(default = "default_card_radius", alias = "border_radius")]
+    card_radius: f64,
+    #[serde(default = "default_capsule_radius")]
+    capsule_radius: f64,
 }
 
 fn default_opacity() -> f64 {
@@ -141,8 +145,12 @@ fn default_window_height() -> f64 {
     WINDOW_H
 }
 
-fn default_border_radius() -> f64 {
-    DEFAULT_BORDER_RADIUS
+fn default_card_radius() -> f64 {
+    DEFAULT_CARD_RADIUS
+}
+
+fn default_capsule_radius() -> f64 {
+    DEFAULT_CAPSULE_RADIUS
 }
 
 impl Default for Settings {
@@ -154,7 +162,8 @@ impl Default for Settings {
             font_size: DEFAULT_FONT_SIZE,
             window_width: WINDOW_W,
             window_height: WINDOW_H,
-            border_radius: DEFAULT_BORDER_RADIUS,
+            card_radius: DEFAULT_CARD_RADIUS,
+            capsule_radius: DEFAULT_CAPSULE_RADIUS,
         }
     }
 }
@@ -172,7 +181,8 @@ struct UiState {
     font_size: f64,
     window_width: f64,
     window_height: f64,
-    border_radius: f64,
+    card_radius: f64,
+    capsule_radius: f64,
 }
 
 #[derive(Serialize)]
@@ -328,10 +338,14 @@ fn load_settings(app: &AppHandle) -> Settings {
     }
     settings.window_width = settings.window_width.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
     settings.window_height = settings.window_height.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
-    if !settings.border_radius.is_finite() {
-        settings.border_radius = DEFAULT_BORDER_RADIUS;
+    if !settings.card_radius.is_finite() {
+        settings.card_radius = DEFAULT_CARD_RADIUS;
     }
-    settings.border_radius = settings.border_radius.clamp(MIN_BORDER_RADIUS, MAX_BORDER_RADIUS);
+    settings.card_radius = settings.card_radius.clamp(MIN_RADIUS, MAX_RADIUS);
+    if !settings.capsule_radius.is_finite() {
+        settings.capsule_radius = DEFAULT_CAPSULE_RADIUS;
+    }
+    settings.capsule_radius = settings.capsule_radius.clamp(MIN_RADIUS, MAX_RADIUS);
     settings
 }
 
@@ -382,7 +396,8 @@ fn get_ui_state(app: AppHandle) -> UiState {
         font_size: settings.font_size,
         window_width: settings.window_width,
         window_height: settings.window_height,
-        border_radius: settings.border_radius,
+        card_radius: settings.card_radius,
+        capsule_radius: settings.capsule_radius,
     }
 }
 
@@ -413,14 +428,19 @@ fn set_typography(app: AppHandle, family: String, size: f64) -> Result<(), Strin
     save_settings(&app, &settings)
 }
 
-/// Persist the app corner radius chosen in the settings panel.
+/// Persist the card and capsule corner radii chosen in the settings panel.
 #[tauri::command]
-fn set_border_radius(app: AppHandle, radius: f64) -> Result<(), String> {
-    if !radius.is_finite() {
+fn set_corner_radii(
+    app: AppHandle,
+    card_radius: f64,
+    capsule_radius: f64,
+) -> Result<(), String> {
+    if !card_radius.is_finite() || !capsule_radius.is_finite() {
         return Err("无效的圆角数值".to_string());
     }
     let mut settings = load_settings(&app);
-    settings.border_radius = radius.clamp(MIN_BORDER_RADIUS, MAX_BORDER_RADIUS);
+    settings.card_radius = card_radius.clamp(MIN_RADIUS, MAX_RADIUS);
+    settings.capsule_radius = capsule_radius.clamp(MIN_RADIUS, MAX_RADIUS);
     save_settings(&app, &settings)
 }
 
@@ -1080,7 +1100,7 @@ fn main() {
             get_ui_state,
             set_opacity,
             set_typography,
-            set_border_radius,
+            set_corner_radii,
             set_window_size,
             set_autostart,
             hide_window,

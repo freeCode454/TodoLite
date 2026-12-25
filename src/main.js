@@ -31,8 +31,10 @@
   const fontSizeValueEl = $("#font-size-value");
   const opacityRangeEl = $("#opacity-range");
   const opacityValueEl = $("#opacity-value");
-  const radiusRangeEl = $("#radius-range");
-  const radiusValueEl = $("#radius-value");
+  const cardRadiusRangeEl = $("#card-radius-range");
+  const cardRadiusValueEl = $("#card-radius-value");
+  const capsuleRadiusRangeEl = $("#capsule-radius-range");
+  const capsuleRadiusValueEl = $("#capsule-radius-value");
   const widthInputEl = $("#width-input");
   const heightInputEl = $("#height-input");
   const sizeValueEl = $("#size-value");
@@ -60,7 +62,8 @@
   const DEFAULT_WINDOW_H = 456;
   const MIN_RADIUS = 0;
   const MAX_RADIUS = 24;
-  const DEFAULT_RADIUS = 0;
+  const DEFAULT_CARD_RADIUS = 0;
+  const DEFAULT_CAPSULE_RADIUS = 0;
 
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -87,7 +90,8 @@
   let fontFamily = "system";
   let fontSize = DEFAULT_FONT_SIZE;
   let fontSaveTimer = null;
-  let borderRadius = DEFAULT_RADIUS;
+  let cardRadius = DEFAULT_CARD_RADIUS;
+  let capsuleRadius = DEFAULT_CAPSULE_RADIUS;
   let radiusSaveTimer = null;
   let windowWidth = DEFAULT_WINDOW_W;
   let windowHeight = DEFAULT_WINDOW_H;
@@ -344,27 +348,43 @@
     }
   }
 
-  /* ---------- 边框弧度 ---------- */
-  function applyBorderRadius(value, opts = {}) {
+  /* ---------- 边框弧度（卡片 / 胶囊分开） ---------- */
+  function clampRadius(value, fallback) {
     const raw = Number(value);
-    const next = Math.min(
+    return Math.min(
       MAX_RADIUS,
       Math.max(
         MIN_RADIUS,
-        Math.round(Number.isFinite(raw) ? raw : DEFAULT_RADIUS)
+        Math.round(Number.isFinite(raw) ? raw : fallback)
       )
     );
-    borderRadius = next;
-    document.documentElement.style.setProperty("--app-radius", `${next}px`);
-    radiusRangeEl.value = String(next);
-    radiusRangeEl.style.setProperty(
-      "--range-fill",
-      `${((next - MIN_RADIUS) / (MAX_RADIUS - MIN_RADIUS)) * 100}%`
+  }
+
+  function applyCornerRadii(cardValue, capsuleValue, opts = {}) {
+    const nextCard = clampRadius(cardValue, cardRadius);
+    const nextCapsule = clampRadius(capsuleValue, capsuleRadius);
+    cardRadius = nextCard;
+    capsuleRadius = nextCapsule;
+    document.documentElement.style.setProperty("--card-radius", `${nextCard}px`);
+    document.documentElement.style.setProperty(
+      "--capsule-radius",
+      `${nextCapsule}px`
     );
-    radiusValueEl.textContent = `${next}px`;
+    for (const [rangeEl, valueEl, value] of [
+      [cardRadiusRangeEl, cardRadiusValueEl, nextCard],
+      [capsuleRadiusRangeEl, capsuleRadiusValueEl, nextCapsule],
+    ]) {
+      rangeEl.value = String(value);
+      rangeEl.style.setProperty(
+        "--range-fill",
+        `${((value - MIN_RADIUS) / (MAX_RADIUS - MIN_RADIUS)) * 100}%`
+      );
+      valueEl.textContent = `${value}px`;
+    }
     if (opts.persist) {
       try {
-        localStorage.setItem("todolite.borderRadius", String(next));
+        localStorage.setItem("todolite.cardRadius", String(nextCard));
+        localStorage.setItem("todolite.capsuleRadius", String(nextCapsule));
       } catch {
         /* 浏览器预览兜底，忽略存储失败 */
       }
@@ -372,33 +392,37 @@
     }
   }
 
-  async function persistBorderRadius() {
+  async function persistCornerRadii() {
     clearTimeout(radiusSaveTimer);
     radiusSaveTimer = null;
     try {
-      localStorage.setItem("todolite.borderRadius", String(borderRadius));
+      localStorage.setItem("todolite.cardRadius", String(cardRadius));
+      localStorage.setItem("todolite.capsuleRadius", String(capsuleRadius));
     } catch {
       /* 浏览器预览兜底，忽略存储失败 */
     }
     if (!invoke) return;
     try {
-      await invoke("set_border_radius", { radius: borderRadius });
+      await invoke("set_corner_radii", {
+        cardRadius,
+        capsuleRadius,
+      });
     } catch (err) {
-      console.error("set_border_radius failed:", err);
+      console.error("set_corner_radii failed:", err);
       showToast("圆角设置保存失败", { duration: 3000 });
     }
   }
 
   function scheduleRadiusSave() {
     clearTimeout(radiusSaveTimer);
-    radiusSaveTimer = setTimeout(persistBorderRadius, 150);
+    radiusSaveTimer = setTimeout(persistCornerRadii, 150);
   }
 
   function flushRadiusSave() {
     if (!radiusSaveTimer) return;
     clearTimeout(radiusSaveTimer);
     radiusSaveTimer = null;
-    persistBorderRadius();
+    persistCornerRadii();
   }
 
   /* ---------- 设置浮层 ---------- */
@@ -964,13 +988,19 @@
     // 松开滑块的那一刻立即落盘，不等防抖，避免随后马上退出丢失设置。
     persistOpacity();
   });
-  radiusRangeEl.addEventListener("input", () => {
-    applyBorderRadius(radiusRangeEl.value, { persist: true });
-  });
-  radiusRangeEl.addEventListener("change", () => {
-    applyBorderRadius(radiusRangeEl.value, { persist: true });
-    persistBorderRadius();
-  });
+  for (const rangeEl of [cardRadiusRangeEl, capsuleRadiusRangeEl]) {
+    rangeEl.addEventListener("input", () => {
+      applyCornerRadii(cardRadiusRangeEl.value, capsuleRadiusRangeEl.value, {
+        persist: true,
+      });
+    });
+    rangeEl.addEventListener("change", () => {
+      applyCornerRadii(cardRadiusRangeEl.value, capsuleRadiusRangeEl.value, {
+        persist: true,
+      });
+      persistCornerRadii();
+    });
+  }
   widthInputEl.addEventListener("change", () => {
     applyWindowSize(widthInputEl.value, heightInputEl.value, { persist: true });
   });
@@ -1138,7 +1168,9 @@
     let storedFontSize = NaN;
     let storedWindowW = NaN;
     let storedWindowH = NaN;
-    let storedRadius = NaN;
+    let storedCardRadius = NaN;
+    let storedCapsuleRadius = NaN;
+    let storedLegacyRadius = NaN;
     try {
       storedOpacity = Number(localStorage.getItem("todolite.opacity"));
       storedAutostart = localStorage.getItem("todolite.autostart");
@@ -1146,7 +1178,9 @@
       storedFontSize = Number(localStorage.getItem("todolite.fontSize"));
       storedWindowW = Number(localStorage.getItem("todolite.windowWidth"));
       storedWindowH = Number(localStorage.getItem("todolite.windowHeight"));
-      storedRadius = Number(localStorage.getItem("todolite.borderRadius"));
+      storedCardRadius = Number(localStorage.getItem("todolite.cardRadius"));
+      storedCapsuleRadius = Number(localStorage.getItem("todolite.capsuleRadius"));
+      storedLegacyRadius = Number(localStorage.getItem("todolite.borderRadius"));
     } catch {
       /* 浏览器预览兜底，忽略存储读取失败 */
     }
@@ -1167,10 +1201,28 @@
       Number.isFinite(storedWindowH) &&
       storedWindowH >= MIN_WINDOW_H &&
       storedWindowH <= MAX_WINDOW_H;
-    const hasStoredRadius =
-      Number.isFinite(storedRadius) &&
-      storedRadius >= MIN_RADIUS &&
-      storedRadius <= MAX_RADIUS;
+    const hasStoredCardRadius =
+      Number.isFinite(storedCardRadius) &&
+      storedCardRadius >= MIN_RADIUS &&
+      storedCardRadius <= MAX_RADIUS;
+    const hasStoredCapsuleRadius =
+      Number.isFinite(storedCapsuleRadius) &&
+      storedCapsuleRadius >= MIN_RADIUS &&
+      storedCapsuleRadius <= MAX_RADIUS;
+    const hasStoredLegacyRadius =
+      Number.isFinite(storedLegacyRadius) &&
+      storedLegacyRadius >= MIN_RADIUS &&
+      storedLegacyRadius <= MAX_RADIUS;
+    const fallbackStoredCardRadius = hasStoredCardRadius
+      ? storedCardRadius
+      : hasStoredLegacyRadius
+        ? storedLegacyRadius
+        : DEFAULT_CARD_RADIUS;
+    const fallbackStoredCapsuleRadius = hasStoredCapsuleRadius
+      ? storedCapsuleRadius
+      : hasStoredLegacyRadius
+        ? storedLegacyRadius
+        : DEFAULT_CAPSULE_RADIUS;
 
     let uiState = {
       collapsed: false,
@@ -1181,7 +1233,8 @@
       fontSize: hasStoredFontSize ? storedFontSize : DEFAULT_FONT_SIZE,
       windowWidth: hasStoredWindowW ? storedWindowW : DEFAULT_WINDOW_W,
       windowHeight: hasStoredWindowH ? storedWindowH : DEFAULT_WINDOW_H,
-      borderRadius: hasStoredRadius ? storedRadius : DEFAULT_RADIUS,
+      cardRadius: fallbackStoredCardRadius,
+      capsuleRadius: fallbackStoredCapsuleRadius,
     };
     if (invoke) {
       try {
@@ -1246,16 +1299,27 @@
       applyWindowSize(startWindowW, startWindowH, { persist: true });
     }
 
-    const uiRadius = Number(uiState.borderRadius);
-    const startRadius =
-      useStoredPrefs && hasStoredRadius
-        ? storedRadius
-        : Number.isFinite(uiRadius)
-          ? uiRadius
-          : DEFAULT_RADIUS;
-    applyBorderRadius(startRadius);
-    if (invoke && !uiState.opacitySaved && hasStoredRadius) {
-      persistBorderRadius();
+    const uiCardRadius = Number(uiState.cardRadius);
+    const uiCapsuleRadius = Number(uiState.capsuleRadius);
+    const startCardRadius =
+      useStoredPrefs && (hasStoredCardRadius || hasStoredLegacyRadius)
+        ? fallbackStoredCardRadius
+        : Number.isFinite(uiCardRadius)
+          ? uiCardRadius
+          : DEFAULT_CARD_RADIUS;
+    const startCapsuleRadius =
+      useStoredPrefs && (hasStoredCapsuleRadius || hasStoredLegacyRadius)
+        ? fallbackStoredCapsuleRadius
+        : Number.isFinite(uiCapsuleRadius)
+          ? uiCapsuleRadius
+          : DEFAULT_CAPSULE_RADIUS;
+    applyCornerRadii(startCardRadius, startCapsuleRadius);
+    if (
+      invoke &&
+      !uiState.opacitySaved &&
+      (hasStoredCardRadius || hasStoredCapsuleRadius || hasStoredLegacyRadius)
+    ) {
+      persistCornerRadii();
     }
 
     autostartToggle.checked = uiState.autostart !== false;

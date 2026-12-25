@@ -12,7 +12,7 @@
 
 ![TodoLite 胶囊形态](docs/capsule.png)
 
-右上角设置面板（字体 / 字号 / 不透明度 / 窗口尺寸 / 边框弧度 / 自启 / 导入导出 / 隐藏到托盘）：
+右上角设置面板（字体 / 字号 / 不透明度 / 窗口尺寸 / 卡片与胶囊边框弧度 / 自启 / 导入导出 / 隐藏到托盘）：
 
 ![TodoLite 设置面板](docs/settings.png)
 
@@ -21,7 +21,7 @@
 ### 界面：黑白灰阶、方角扁平、无描边无投影
 
 - 整个界面只用**黑、白、灰阶**，不使用彩色强调色；暗色模式跟随系统，同样是灰阶。
-- **方角扁平风格（可调）**：卡片、胶囊、输入框、按钮、勾选框、设置面板、滑块与开关默认为直角；可在设置面板调节「边框弧度」0–24px，卡片、胶囊、设置面板与提示条会跟随该弧度。卡片与胶囊不保留描边和投影（仅胶囊里的进度圆环保持圆形）。
+- **方角扁平风格（可调）**：卡片、胶囊、输入框、按钮、勾选框、设置面板、滑块与开关默认为直角；可在设置面板分别调节「卡片边框弧度」与「胶囊边框弧度」（各 0–24px），卡片、设置面板与提示条跟随卡片弧度，胶囊跟随胶囊弧度。卡片与胶囊不保留描边和投影（仅胶囊里的进度圆环保持圆形）。
 - 卡片与胶囊使用同一套玻璃质感底色与高光，只作用在背景层；文字与控件始终完整不透明。
 - 顶部「今日待办」与日期使用与待办事项一致的字号（随基准字号缩放）和常规字重（400）、同一种文字颜色，中间没有分隔线。
 - 方形勾选框：未完成为细边框空框；完成后为浅灰底 + 灰色对勾 + 删除线，视觉克制不抢眼。
@@ -44,7 +44,8 @@
 - **字号**：滑块调节 10.5–16px，实时应用到整个界面。
 - **背景不透明度**：滑块 45%–100%，拖动实时生效；松开滑块立即写入 `settings.json`，拖动过程有 150ms 防抖；同时镜像到 `localStorage`，设置文件丢失/损坏时用镜像恢复并补写；窗口失焦/隐藏时也会把未落盘改动刷盘。
 - **窗口尺寸**：可设置宽度 280–560、高度 360–760（逻辑像素），修改后立即生效并自动保持在当前显示器内；重启后沿用上次尺寸。胶囊尺寸固定为 `112×48`，始终锚定在卡片窗口右上角。
-- **边框弧度**：滑块 0–24px，拖动实时应用到卡片、胶囊、设置面板与提示条，默认 `0px`（直角）；150ms 防抖写入 `settings.json`。
+- **卡片边框弧度**：滑块 0–24px，拖动实时应用到卡片、设置面板与提示条，默认 `0px`（直角）；150ms 防抖写入 `settings.json`。
+- **胶囊边框弧度**：滑块 0–24px，拖动实时应用到收起后的胶囊，默认 `0px`；与卡片弧度互不影响，同样 150ms 防抖持久化。
 - **开机自启**：默认开启，登录 Windows 后自动启动（写入当前用户 `HKCU\...\Run`，无需管理员权限）。每次启动按保存的偏好同步一次，更新安装路径后注册表路径也会更新；测试模式（设置了 `TODOLITE_DATA_DIR`）下不会改动注册表。
 - **隐藏到托盘**：面板顶部提供「隐藏到托盘」按钮，点击后收起面板并隐藏窗口，应用继续常驻托盘。
 - **数据操作**：集中提供「清除已完成」「导入」「导出」三个按钮；没有已完成的单次待办时「清除已完成」为禁用状态。
@@ -102,7 +103,7 @@
 - 勾选 / 取消：勾选框按压、打勾描边与文字状态过渡；取消完成也有轻量回弹。
 - 列表重排：完成、置顶、删除后的位置变化使用 FLIP 平滑滑动；删除项向右滑出淡出。
 - 首次入场：卡片显现后顶栏与列表错峰上浮；新建空白待办带入场动画并自动滚动到可见位置；分组首次出现时轻微淡入。
-- 轻提示、设置面板、胶囊收放、进度环与边框弧度变化均有过渡；勾选框、按钮、滑块、开关带悬停 / 按下反馈。
+- 轻提示、设置面板、胶囊收放、进度环与卡片/胶囊边框弧度变化均有过渡；勾选框、按钮、滑块、开关带悬停 / 按下反馈。
 - 响应式适配窄窗口（≤320 / ≤292px）与矮窗口（≤400 / ≤300px）；设置面板在矮窗口内可滚动。
 - 当系统启用「减少动态效果」时，动画与过渡会降到最低。
 
@@ -146,13 +147,14 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
   "font_size": 12.5,
   "window_width": 336.0,
   "window_height": 456.0,
-  "border_radius": 0.0
+  "card_radius": 0.0,
+  "capsule_radius": 0.0
 }
 ```
 
 - `font_family` 取值：`system`（默认）、`yahei`、`song`、`mono`。
-- `font_size` 范围 10.5–16；`window_width` 范围 280–560；`window_height` 范围 360–760；`border_radius` 范围 0–24，越界值会自动收敛。
-- 前端 `localStorage` 同时保留 `todolite.opacity`、`todolite.autostart`、`todolite.fontFamily`、`todolite.fontSize`、`todolite.windowWidth`、`todolite.windowHeight`、`todolite.borderRadius` 镜像，用于 `settings.json` 丢失/损坏时兜底恢复。
+- `font_size` 范围 10.5–16；`window_width` 范围 280–560；`window_height` 范围 360–760；`card_radius` 与 `capsule_radius` 范围 0–24，越界值会自动收敛。旧版单一 `border_radius` 字段读取时会映射为卡片弧度。
+- 前端 `localStorage` 同时保留 `todolite.opacity`、`todolite.autostart`、`todolite.fontFamily`、`todolite.fontSize`、`todolite.windowWidth`、`todolite.windowHeight`、`todolite.cardRadius`、`todolite.capsuleRadius` 镜像（旧 `todolite.borderRadius` 作为迁移兜底），用于 `settings.json` 丢失/损坏时兜底恢复。
 
 待办文件示例：
 
@@ -224,11 +226,11 @@ TodoLite/
 
 - **始终底层**：窗口配置 `alwaysOnBottom: true`、`alwaysOnTop: false`；Rust 在任何显隐/展开/收起路径都保持 `always_on_bottom(true)`，从不临时置顶。启动用 Win32 `ShowWindow(SW_SHOWNOACTIVATE)` 避免抢焦点；唤出时只用 `set_focus()` 改变键盘焦点。
 - **锚定右上角的几何**：胶囊是卡片窗口右上角的缩小形态。Rust 用保存的卡片宽度动态计算胶囊横向位置；收起时先播 CSS 动画（卡片 `scale`/淡出、胶囊反向），约 340ms 后把窗口贴到胶囊矩形；展开时先恢复保存的卡片宽高矩形，再由 CSS 从右上角向左下长出。`MODE_GENERATION` 负责取消被中途打断的收起贴边任务。胶囊可自由拖动，位置防抖保存在 `window.json` 时会换算回对应卡片的左上角坐标。
-- **界面令牌**：`--app-font`、`--font-size` 与 `--app-radius` 由设置面板写入，界面各层字号按基准字号相对缩放，卡片/胶囊/设置面板/提示条共用应用圆角；扁平风格无描边无投影。
+- **界面令牌**：`--app-font`、`--font-size`、`--card-radius` 与 `--capsule-radius` 由设置面板写入，界面各层字号按基准字号相对缩放，卡片/设置面板/提示条共用卡片圆角，胶囊使用独立圆角；扁平风格无描边无投影。
 - **每日重置是纯函数**（`src/logic.js` 的 `normalizeTodos` / `toggleTodo`）；`tests/logic.test.cjs` 覆盖当日完成次日恢复、连续多天、旧数据兼容、幂等、排序、清除与导入合并边界。
 - **跨天入口统一**：`main.js` 的 `ensureToday()` 在定时器、窗口 focus / visibilitychange、以及点击操作前调用，避免零点后第一次操作使用昨天的 `todayKey`。
-- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`、`runtime_info`、`get_ui_state`、`set_opacity`、`set_typography`、`set_border_radius`、`set_window_size`、`set_autostart`、`hide_window`、`collapse_window`、`expand_window`。
-- **设置持久化**：`settings.json` 原子写，保存不透明度、字体、字号、边框弧度、窗口宽高与开机自启；不透明度/字体/圆角拖动时 150ms 防抖，松开滑块或切换字体时立即落盘；前端 `localStorage` 镜像兜底；开机自启由 `tauri-plugin-autostart` 在 Rust 侧维护并在每次启动时同步。
+- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`、`runtime_info`、`get_ui_state`、`set_opacity`、`set_typography`、`set_corner_radii`、`set_window_size`、`set_autostart`、`hide_window`、`collapse_window`、`expand_window`。
+- **设置持久化**：`settings.json` 原子写，保存不透明度、字体、字号、卡片与胶囊边框弧度、窗口宽高与开机自启；不透明度/字体/圆角拖动时 150ms 防抖，松开滑块或切换字体时立即落盘；前端 `localStorage` 镜像兜底；开机自启由 `tauri-plugin-autostart` 在 Rust 侧维护并在每次启动时同步。
 - **隐藏到托盘**：首次显示走 Win32 `SW_SHOWNOACTIVATE` 不经过 Tao 的 visible 标记，因此隐藏统一走 Win32 `SW_HIDE`，托盘/快捷键切换时再按可见性显示，避免 hide 后立即被置底操作重新显示。
 - **窗口尺寸**：`set_window_size` 收敛到 280–560 × 360–760，立即调整窗口并把窗口收回当前显示器内（保留边距）；启动定位、默认位置与展开窗口都按保存的卡片尺寸计算。
 - **权限**：前端只用到 `core:default`、`core:window:allow-start-dragging`、`core:window:allow-close`；托盘、快捷键、自启、窗口几何与设置都在 Rust 侧处理。

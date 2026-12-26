@@ -270,7 +270,7 @@ body.ready .list-wrap {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--tag-border);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--tag-bg);
   color: var(--tag-fg);
   font: inherit;
@@ -308,7 +308,7 @@ body.ready .list-wrap {
   margin-top: 2px;
   padding: 0;
   border: 1px solid var(--tag-border);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--tag-bg);
   color: var(--tag-fg);
   font: inherit;

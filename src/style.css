@@ -184,13 +184,21 @@ body.ready .list-wrap {
   isolation: isolate;
   height: 100%;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   border-radius: var(--card-radius);
   background: transparent;
   overflow: hidden;
   transform-origin: top right;
   transition: opacity 0.24s ease 0.04s, transform var(--morph-ms) var(--ease-out);
   will-change: opacity, transform;
+}
+
+.card-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .card::before {
@@ -205,27 +213,18 @@ body.ready .list-wrap {
 }
 
 /* ---------- 左侧分类标签栏 ---------- */
-.card.has-tags .topbar {
-  padding-left: 61px;
-}
-
-.card.has-tags .list-wrap {
-  padding-left: 52px;
-}
-
 .tag-rail {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 6;
-  width: 46px;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: fit-content;
+  max-width: 52px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 4px 0 4px 2px;
+  padding: 4px 0 4px 4px;
   border-right: 1px solid var(--line);
   background: transparent;
+  overflow: hidden;
 }
 
 .tag-rail[hidden] {
@@ -237,8 +236,8 @@ body.ready .list-wrap {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+  align-items: stretch;
+  gap: 3px;
   padding-bottom: 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -251,9 +250,10 @@ body.ready .list-wrap {
 
 .tag-tab {
   flex: 0 0 auto;
-  max-width: 42px;
+  width: 100%;
+  max-width: 48px;
   height: 24px;
-  padding: 0 5px;
+  padding: 0 6px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -282,10 +282,10 @@ body.ready .list-wrap {
 
 .tag-rail-add {
   flex: 0 0 auto;
-  align-self: flex-end;
+  align-self: center;
   width: 24px;
   height: 24px;
-  margin: 2px 4px 0 0;
+  margin-top: 2px;
   padding: 0;
   border: 0;
   border-radius: 0;

@@ -9,7 +9,18 @@
   <body>
     <div class="shell">
       <div class="card">
-        <nav id="tag-rail" class="tag-rail" aria-label="分类标签" hidden></nav>
+        <nav id="tag-rail" class="tag-rail" aria-label="分类标签" hidden>
+          <div id="tag-rail-list" class="tag-rail-list"></div>
+          <button
+            id="tag-rail-add"
+            class="tag-rail-add"
+            type="button"
+            title="添加分类标签"
+            aria-label="添加分类标签"
+          >
+            +
+          </button>
+        </nav>
         <header class="topbar" data-tauri-drag-region>
           <div class="title-wrap" data-tauri-drag-region>
             <h1 data-tauri-drag-region>今日待办</h1>

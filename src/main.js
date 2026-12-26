@@ -10,6 +10,8 @@
   const cardEl = $(".card");
   const wrapEl = $(".list-wrap");
   const tagRailEl = $("#tag-rail");
+  const tagRailListEl = $("#tag-rail-list");
+  const tagRailAddEl = $("#tag-rail-add");
   const settingsTagListEl = $("#settings-tag-list");
   const tagInputEl = $("#tag-input");
   const tagAddBtnEl = $("#tag-add-btn");
@@ -460,8 +462,8 @@
     const hasTags = tags.length > 0;
     cardEl.classList.toggle("has-tags", hasTags);
     tagRailEl.hidden = !hasTags;
-    const scrollTop = tagRailEl.scrollTop;
-    tagRailEl.innerHTML = "";
+    const scrollTop = tagRailListEl.scrollTop;
+    tagRailListEl.innerHTML = "";
     if (!hasTags) return;
 
     const allBtn = document.createElement("button");
@@ -474,7 +476,7 @@
       activeTag = null;
       render();
     });
-    tagRailEl.appendChild(allBtn);
+    tagRailListEl.appendChild(allBtn);
 
     for (const tag of tags) {
       const btn = document.createElement("button");
@@ -487,9 +489,9 @@
         activeTag = activeTag === tag ? null : tag;
         render();
       });
-      tagRailEl.appendChild(btn);
+      tagRailListEl.appendChild(btn);
     }
-    tagRailEl.scrollTop = scrollTop;
+    tagRailListEl.scrollTop = scrollTop;
   }
 
   function renderSettingsTags() {
@@ -1209,6 +1211,13 @@
     else closeSettingsPanel();
   });
   tagAddBtnEl.addEventListener("click", addTagFromInput);
+  tagRailAddEl.addEventListener("click", () => {
+    if (settingsPanelEl.hidden) openSettingsPanel();
+    requestAnimationFrame(() => {
+      tagInputEl.scrollIntoView({ block: "nearest" });
+      tagInputEl.focus({ preventScroll: true });
+    });
+  });
   tagInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();

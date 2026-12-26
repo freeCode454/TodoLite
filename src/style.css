@@ -299,40 +299,6 @@ body.ready .list-wrap {
   color: var(--tag-active-fg);
 }
 
-.tag-rail-add {
-  flex: 0 0 auto;
-  align-self: flex-end;
-  width: 28px;
-  height: 28px;
-  margin-top: 2px;
-  padding: 0;
-  border: 1px solid var(--tag-border);
-  border-radius: 0;
-  background: var(--tag-bg);
-  color: var(--tag-fg);
-  font: inherit;
-  font-size: calc(var(--font-size) + 2px);
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  backdrop-filter: blur(12px) saturate(1.2);
-  transition: background 0.16s ease, color 0.16s ease,
-    border-color 0.16s ease, transform 0.16s var(--ease-out);
-}
-
-.tag-rail-add:hover {
-  background: var(--tag-active-bg);
-  border-color: var(--tag-active-border);
-  color: var(--tag-active-fg);
-}
-
-.tag-rail-add:active {
-  transform: scale(0.92);
-  transition-duration: 0.08s;
-}
-
 /* ---------- 顶栏 ---------- */
 .topbar {
   flex: 0 0 auto;
@@ -1655,7 +1621,6 @@ body.capsule-mode .capsule:active {
 .check:focus-visible,
 .act:focus-visible,
 .tag-tab:focus-visible,
-.tag-rail-add:focus-visible,
 .tag-chip-remove:focus-visible,
 .tag-add-btn:focus-visible,
 .tag-menu-item:focus-visible,

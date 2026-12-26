@@ -11,7 +11,6 @@
   const wrapEl = $(".list-wrap");
   const tagRailEl = $("#tag-rail");
   const tagRailListEl = $("#tag-rail-list");
-  const tagRailAddEl = $("#tag-rail-add");
   const settingsTagListEl = $("#settings-tag-list");
   const tagInputEl = $("#tag-input");
   const tagAddBtnEl = $("#tag-add-btn");
@@ -1211,13 +1210,6 @@
     else closeSettingsPanel();
   });
   tagAddBtnEl.addEventListener("click", addTagFromInput);
-  tagRailAddEl.addEventListener("click", () => {
-    if (settingsPanelEl.hidden) openSettingsPanel();
-    requestAnimationFrame(() => {
-      tagInputEl.scrollIntoView({ block: "nearest" });
-      tagInputEl.focus({ preventScroll: true });
-    });
-  });
   tagInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();

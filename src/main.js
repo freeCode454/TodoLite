@@ -7,7 +7,15 @@
   const TICK_MS = 10_000;
 
   const $ = (s) => document.querySelector(s);
+  const cardEl = $(".card");
   const wrapEl = $(".list-wrap");
+  const tagRailEl = $("#tag-rail");
+  const settingsTagListEl = $("#settings-tag-list");
+  const tagInputEl = $("#tag-input");
+  const tagAddBtnEl = $("#tag-add-btn");
+  const tagMenuEl = $("#tag-menu");
+  const emptyTitleEl = $("#empty-title");
+  const emptyHintEl = $("#empty-hint");
   const dailySectionEl = $("#daily-section");
   const singleSectionEl = $("#single-section");
   const dailyListEl = $("#daily-list");
@@ -64,6 +72,9 @@
   const MAX_RADIUS = 24;
   const DEFAULT_CARD_RADIUS = 0;
   const DEFAULT_CAPSULE_RADIUS = 0;
+  const DEFAULT_TAGS = ["学习", "日常"];
+  const MAX_TAGS = 12;
+  const MAX_TAG_CHARS = 8;
 
   const ICON_CHECK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -73,6 +84,8 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
   const ICON_TRASH =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg>';
+  const ICON_TAG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7" cy="7" r="1.2"/></svg>';
 
   let todos = [];
   let todayKey = logic.dateKey(new Date());
@@ -95,6 +108,9 @@
   let radiusSaveTimer = null;
   let windowWidth = DEFAULT_WINDOW_W;
   let windowHeight = DEFAULT_WINDOW_H;
+  let tags = DEFAULT_TAGS.slice();
+  let activeTag = null;
+  let tagMenuTodoId = null;
   let settingsPanelHideTimer = null;
   let pendingNotice = null;
   let justToggledId = null;
@@ -165,6 +181,7 @@
     capsuleMode = next;
     document.body.classList.toggle("capsule-mode", capsuleMode);
     if (capsuleMode) {
+      closeTagMenu();
       closeSettingsPanel();
       hideToast();
       updateCapsule();
@@ -425,9 +442,197 @@
     persistCornerRadii();
   }
 
+  /* ---------- 分类标签 ---------- */
+  function normalizeTags(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const item of raw) {
+      if (typeof item !== "string") continue;
+      const tag = Array.from(item.trim()).slice(0, MAX_TAG_CHARS).join("");
+      if (!tag || out.includes(tag)) continue;
+      out.push(tag);
+      if (out.length >= MAX_TAGS) break;
+    }
+    return out;
+  }
+
+  function renderTagRail() {
+    const hasTags = tags.length > 0;
+    cardEl.classList.toggle("has-tags", hasTags);
+    tagRailEl.hidden = !hasTags;
+    const scrollTop = tagRailEl.scrollTop;
+    tagRailEl.innerHTML = "";
+    if (!hasTags) return;
+
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "tag-tab" + (activeTag ? "" : " active");
+    allBtn.textContent = "全部";
+    allBtn.title = "查看全部待办";
+    allBtn.setAttribute("aria-pressed", String(!activeTag));
+    allBtn.addEventListener("click", () => {
+      activeTag = null;
+      render();
+    });
+    tagRailEl.appendChild(allBtn);
+
+    for (const tag of tags) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tag-tab" + (activeTag === tag ? " active" : "");
+      btn.textContent = tag;
+      btn.title = `筛选「${tag}」`;
+      btn.setAttribute("aria-pressed", String(activeTag === tag));
+      btn.addEventListener("click", () => {
+        activeTag = activeTag === tag ? null : tag;
+        render();
+      });
+      tagRailEl.appendChild(btn);
+    }
+    tagRailEl.scrollTop = scrollTop;
+  }
+
+  function renderSettingsTags() {
+    settingsTagListEl.innerHTML = "";
+    if (tags.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "tag-empty";
+      empty.textContent = "暂无标签，添加后会显示在卡片左侧";
+      settingsTagListEl.appendChild(empty);
+      return;
+    }
+    for (const tag of tags) {
+      const chip = document.createElement("span");
+      chip.className = "tag-chip";
+      const label = document.createElement("span");
+      label.textContent = tag;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "tag-chip-remove";
+      remove.textContent = "×";
+      remove.title = `删除标签「${tag}」`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.addEventListener("click", () => removeTag(tag));
+      chip.append(label, remove);
+      settingsTagListEl.appendChild(chip);
+    }
+  }
+
+  async function persistTags() {
+    try {
+      localStorage.setItem("todolite.tags", JSON.stringify(tags));
+    } catch {
+      /* 浏览器预览兜底，忽略存储失败 */
+    }
+    if (!invoke) return;
+    try {
+      await invoke("set_tags", { tags });
+    } catch (err) {
+      console.error("set_tags failed:", err);
+      showToast("标签保存失败", { duration: 3000 });
+    }
+  }
+
+  function applyTags(list, opts = {}) {
+    tags = normalizeTags(list);
+    if (activeTag && !tags.includes(activeTag)) activeTag = null;
+    renderSettingsTags();
+    renderTagRail();
+    if (opts.persist) persistTags();
+  }
+
+  function addTagFromInput() {
+    const tag = normalizeTags([tagInputEl.value])[0];
+    if (!tag) {
+      tagInputEl.focus();
+      return;
+    }
+    if (tags.includes(tag)) {
+      tagInputEl.value = "";
+      tagInputEl.focus();
+      showToast("标签已存在", { duration: 2000 });
+      return;
+    }
+    if (tags.length >= MAX_TAGS) {
+      showToast(`最多支持 ${MAX_TAGS} 个标签`, { duration: 2600 });
+      return;
+    }
+    tagInputEl.value = "";
+    applyTags([...tags, tag], { persist: true });
+    tagInputEl.focus();
+    render();
+  }
+
+  function removeTag(tag) {
+    let todosChanged = false;
+    for (const todo of todos) {
+      if (todo.tag === tag) {
+        todo.tag = null;
+        todosChanged = true;
+      }
+    }
+    if (activeTag === tag) activeTag = null;
+    applyTags(tags.filter((item) => item !== tag), { persist: true });
+    if (todosChanged) save();
+    render();
+  }
+
+  function closeTagMenu() {
+    if (tagMenuEl.hidden) return;
+    tagMenuEl.hidden = true;
+    tagMenuEl.classList.remove("open");
+    tagMenuTodoId = null;
+  }
+
+  function openTagMenu(todo, btn) {
+    if (!tags.length) return;
+    if (!tagMenuEl.hidden && tagMenuTodoId === todo.id) {
+      closeTagMenu();
+      return;
+    }
+    closeTagMenu();
+    tagMenuTodoId = todo.id;
+    tagMenuEl.innerHTML = "";
+    const current = tags.includes(todo.tag) ? todo.tag : null;
+    const options = [{ value: null, label: "无标签" }].concat(
+      tags.map((tag) => ({ value: tag, label: tag }))
+    );
+    for (const option of options) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "tag-menu-item" + (option.value === current ? " active" : "");
+      item.textContent = option.label;
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(option.value === current));
+      item.addEventListener("click", () => {
+        ensureToday({ notify: true });
+        todo.tag = option.value;
+        closeTagMenu();
+        commit();
+      });
+      tagMenuEl.appendChild(item);
+    }
+    tagMenuEl.hidden = false;
+    const rect = btn.getBoundingClientRect();
+    const menuWidth = tagMenuEl.offsetWidth;
+    const menuHeight = tagMenuEl.offsetHeight;
+    let left = rect.right - menuWidth;
+    left = Math.max(6, Math.min(left, window.innerWidth - menuWidth - 6));
+    let top = rect.bottom + 4;
+    if (top + menuHeight > window.innerHeight - 6) {
+      top = Math.max(6, rect.top - menuHeight - 4);
+    }
+    tagMenuEl.style.left = `${left}px`;
+    tagMenuEl.style.top = `${top}px`;
+    requestAnimationFrame(() => {
+      if (!tagMenuEl.hidden) tagMenuEl.classList.add("open");
+    });
+  }
+
   /* ---------- 设置浮层 ---------- */
   function openSettingsPanel() {
     if (capsuleMode) return;
+    closeTagMenu();
     clearTimeout(settingsPanelHideTimer);
     settingsPanelHideTimer = null;
     settingsPanelEl.hidden = false;
@@ -547,7 +752,8 @@
       (t.pinned ? " pinned" : "") +
       (daily ? " daily" : "") +
       (t.id === justToggledId ? " toggled" : "") +
-      (t.id === justAddedId ? " enter" : "");
+      (t.id === justAddedId ? " enter" : "") +
+      (t.tag ? " tagged" : "");
     li.dataset.id = t.id;
 
     const check = document.createElement("button");
@@ -629,7 +835,21 @@
     del.innerHTML = ICON_TRASH;
     del.addEventListener("click", () => removeItem(t.id, li));
 
-    actions.append(repeat, pin, del);
+    if (tags.length) {
+      const tagBtn = document.createElement("button");
+      tagBtn.type = "button";
+      tagBtn.className = "act tag";
+      tagBtn.title = t.tag ? `分类：${t.tag}` : "设置分类标签";
+      tagBtn.setAttribute("aria-label", tagBtn.title);
+      tagBtn.innerHTML = ICON_TAG;
+      tagBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openTagMenu(t, tagBtn);
+      });
+      actions.append(repeat, tagBtn, pin, del);
+    } else {
+      actions.append(repeat, pin, del);
+    }
     li.append(check, text, actions);
     return li;
   }
@@ -687,7 +907,7 @@
     if (!active || !wrapEl.contains(active)) return null;
     const li = active.closest(".item");
     if (!li || !li.dataset.id) return null;
-    for (const cls of ["check", "repeat", "pin", "del"]) {
+    for (const cls of ["check", "repeat", "tag", "pin", "del"]) {
       if (active.classList.contains(cls)) {
         return { id: li.dataset.id, selector: `.${cls}` };
       }
@@ -696,6 +916,7 @@
   }
 
   function render() {
+    closeTagMenu();
     const scrollTop = wrapEl.scrollTop;
     const focusState = captureFocus();
     const reduceMotion = window.matchMedia(
@@ -708,7 +929,10 @@
         oldRects.set(el.dataset.id, el.getBoundingClientRect());
       }
     }
-    const { daily, single } = logic.groupTodos(todos);
+    const visibleTodos = activeTag
+      ? todos.filter((t) => t.tag === activeTag)
+      : todos;
+    const { daily, single } = logic.groupTodos(visibleTodos);
     // 空白待办（刚点 + 新建）固定排在整个列表最下方；填写内容后按正常规则排序。
     const orderedSingle = single
       .filter((t) => t.text.trim() !== "")
@@ -738,10 +962,22 @@
       singleMetaEl.title = `共 ${single.length} 项单次待办`;
     }
 
-    const doneSingle = single.filter((t) => t.done).length;
+    const doneSingle = todos.filter(
+      (t) => !logic.isDaily(t) && t.done
+    ).length;
     clearBtn.disabled = doneSingle === 0;
 
-    emptyEl.classList.toggle("show", todos.length === 0);
+    const visibleEmpty = visibleTodos.length === 0;
+    emptyEl.classList.toggle("show", visibleEmpty);
+    if (visibleEmpty) {
+      if (activeTag) {
+        emptyTitleEl.textContent = `「${activeTag}」下暂无待办`;
+        emptyHintEl.textContent = "点击左侧「全部」查看全部待办";
+      } else {
+        emptyTitleEl.textContent = "今天还没有待办";
+        emptyHintEl.textContent = "点右上角 + 新建一项，双击填写内容";
+      }
+    }
     wrapEl.scrollTop = scrollTop;
 
     if (justAddedId) {
@@ -777,6 +1013,7 @@
       }
     }
     justToggledId = null;
+    renderTagRail();
     updateCapsule();
   }
 
@@ -954,12 +1191,14 @@
   /* ---------- 新建空白待办 / 设置面板交互 ---------- */
   addToggleBtn.addEventListener("click", () => {
     if (capsuleMode) return;
+    closeTagMenu();
     closeSettingsPanel();
     ensureToday({ notify: true });
     const item = logic.createTodo("", {
       id: uid(),
       daily: false,
       createdAt: Date.now(),
+      tag: activeTag || undefined,
     });
     todos.push(item);
     justAddedId = item.id;
@@ -969,6 +1208,14 @@
     if (settingsPanelEl.hidden) openSettingsPanel();
     else closeSettingsPanel();
   });
+  tagAddBtnEl.addEventListener("click", addTagFromInput);
+  tagInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addTagFromInput();
+    }
+  });
+  wrapEl.addEventListener("scroll", closeTagMenu, { passive: true });
   fontFamilyEl.addEventListener("change", () => {
     applyTypography(fontFamilyEl.value, fontSize, { persist: true });
     persistTypography();
@@ -1035,15 +1282,25 @@
     }
   });
   document.addEventListener("pointerdown", (e) => {
+    if (!tagMenuEl.hidden) {
+      const onTagButton =
+        e.target && e.target.closest && e.target.closest(".act.tag");
+      if (!tagMenuEl.contains(e.target) && !onTagButton) closeTagMenu();
+    }
     if (settingsPanelEl.hidden) return;
     if (settingsPanelEl.contains(e.target) || settingsBtn.contains(e.target)) return;
     closeSettingsPanel();
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (!tagMenuEl.hidden) {
+      closeTagMenu();
+      return;
+    }
     if (!settingsPanelEl.hidden) closeSettingsPanel();
   });
   collapseBtn.addEventListener("click", async () => {
+    closeTagMenu();
     closeSettingsPanel();
     if (!invoke) {
       applyMode(true);
@@ -1129,6 +1386,7 @@
     flushOpacitySave();
     flushFontSave();
     flushRadiusSave();
+    closeTagMenu();
     closeSettingsPanel();
     const active = document.activeElement;
     if (active && typeof active.blur === "function") active.blur();
@@ -1171,6 +1429,7 @@
     let storedCardRadius = NaN;
     let storedCapsuleRadius = NaN;
     let storedLegacyRadius = NaN;
+    let storedTags = null;
     try {
       storedOpacity = Number(localStorage.getItem("todolite.opacity"));
       storedAutostart = localStorage.getItem("todolite.autostart");
@@ -1181,6 +1440,11 @@
       storedCardRadius = Number(localStorage.getItem("todolite.cardRadius"));
       storedCapsuleRadius = Number(localStorage.getItem("todolite.capsuleRadius"));
       storedLegacyRadius = Number(localStorage.getItem("todolite.borderRadius"));
+      const rawTags = localStorage.getItem("todolite.tags");
+      if (rawTags !== null) {
+        const parsedTags = JSON.parse(rawTags);
+        if (Array.isArray(parsedTags)) storedTags = normalizeTags(parsedTags);
+      }
     } catch {
       /* 浏览器预览兜底，忽略存储读取失败 */
     }
@@ -1235,6 +1499,7 @@
       windowHeight: hasStoredWindowH ? storedWindowH : DEFAULT_WINDOW_H,
       cardRadius: fallbackStoredCardRadius,
       capsuleRadius: fallbackStoredCapsuleRadius,
+      tags: storedTags !== null ? storedTags : DEFAULT_TAGS.slice(),
     };
     if (invoke) {
       try {
@@ -1320,6 +1585,15 @@
       (hasStoredCardRadius || hasStoredCapsuleRadius || hasStoredLegacyRadius)
     ) {
       persistCornerRadii();
+    }
+
+    const uiTags = Array.isArray(uiState.tags)
+      ? normalizeTags(uiState.tags)
+      : DEFAULT_TAGS.slice();
+    const startTags = useStoredPrefs && storedTags !== null ? storedTags : uiTags;
+    applyTags(startTags);
+    if (invoke && !uiState.opacitySaved && storedTags !== null) {
+      persistTags();
     }
 
     autostartToggle.checked = uiState.autostart !== false;

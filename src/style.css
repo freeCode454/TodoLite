@@ -204,6 +204,74 @@ body.ready .list-wrap {
   transition: opacity 0.18s ease;
 }
 
+/* ---------- 左侧分类标签栏 ---------- */
+.card.has-tags .topbar {
+  padding-left: 35px;
+}
+
+.card.has-tags .list-wrap {
+  padding-left: 26px;
+}
+
+.tag-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.tag-rail[hidden] {
+  display: none;
+}
+
+.tag-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.tag-tab {
+  flex: 0 0 auto;
+  width: 20px;
+  min-height: 22px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: calc(var(--font-size) - 2.5px);
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tag-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tag-tab.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--muted);
+}
+
 /* ---------- 顶栏 ---------- */
 .topbar {
   flex: 0 0 auto;
@@ -683,6 +751,8 @@ body.ready .list-wrap {
 
 .act.repeat:hover,
 .item.daily .act.repeat,
+.act.tag:hover,
+.item.tagged .act.tag,
 .act.pin:hover,
 .item.pinned .act.pin,
 .act.del:hover {
@@ -1177,6 +1247,169 @@ body.capsule-mode .capsule:active {
   box-shadow: 0 0 0 2px var(--input-focus-ring);
 }
 
+.tag-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.tag-empty {
+  font-size: calc(var(--font-size) - 2px);
+  color: var(--faint);
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 2px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: calc(var(--font-size) - 2px);
+  white-space: nowrap;
+}
+
+.tag-chip-remove {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.tag-chip-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tag-add-row {
+  display: flex;
+  gap: 4px;
+}
+
+.tag-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(var(--font-size) - 1.5px);
+  outline: none;
+  user-select: text;
+  transition: background 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.tag-input::placeholder {
+  color: var(--faint);
+}
+
+.tag-input:hover {
+  background: var(--input-bg-hover);
+}
+
+.tag-input:focus {
+  background: var(--input-focus);
+  border-color: var(--input-focus-border);
+  box-shadow: 0 0 0 2px var(--input-focus-ring);
+}
+
+.tag-add-btn {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: calc(var(--font-size) - 2px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease,
+    border-color 0.16s ease, transform 0.16s var(--ease-out);
+}
+
+.tag-add-btn:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.tag-add-btn:active {
+  transform: scale(0.97);
+  transition-duration: 0.08s;
+}
+
+.tag-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 92px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--card-radius);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--text);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition: opacity 0.14s ease, transform 0.16s var(--ease-out);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.tag-menu[hidden] {
+  display: none;
+}
+
+.tag-menu.open {
+  opacity: 1;
+  transform: none;
+}
+
+.tag-menu-item {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 6px 8px;
+  text-align: left;
+  font: inherit;
+  font-size: calc(var(--font-size) - 1.5px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.tag-menu-item:hover {
+  background: var(--hover);
+}
+
+.tag-menu-item.active {
+  background: var(--accent-soft);
+}
+
 .settings-actions {
   flex-direction: row;
   gap: 6px;
@@ -1360,6 +1593,10 @@ body.capsule-mode .capsule:active {
 .icon-btn:focus-visible,
 .check:focus-visible,
 .act:focus-visible,
+.tag-tab:focus-visible,
+.tag-chip-remove:focus-visible,
+.tag-add-btn:focus-visible,
+.tag-menu-item:focus-visible,
 .settings-btn:focus-visible,
 .settings-link-btn:focus-visible,
 .settings-select:focus-visible,

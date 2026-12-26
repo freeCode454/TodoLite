@@ -12,7 +12,7 @@
 
 ![TodoLite 胶囊形态](docs/capsule.png)
 
-右上角设置面板（字体 / 字号 / 不透明度 / 窗口尺寸 / 卡片与胶囊边框弧度 / 自启 / 导入导出 / 隐藏到托盘）：
+右上角设置面板（字体 / 字号 / 分类标签 / 不透明度 / 窗口尺寸 / 卡片与胶囊边框弧度 / 自启 / 导入导出 / 隐藏到托盘）：
 
 ![TodoLite 设置面板](docs/settings.png)
 
@@ -24,6 +24,7 @@
 - **方角扁平风格（可调）**：卡片、胶囊、输入框、按钮、勾选框、设置面板、滑块与开关默认为直角；可在设置面板分别调节「卡片边框弧度」与「胶囊边框弧度」（各 0–24px），卡片、设置面板与提示条跟随卡片弧度，胶囊跟随胶囊弧度。卡片与胶囊不保留描边和投影（仅胶囊里的进度圆环保持圆形）。
 - 卡片与胶囊使用同一套玻璃质感底色与高光，只作用在背景层；文字与控件始终完整不透明。
 - 顶部「今日待办」与日期使用与待办事项一致的字号（随基准字号缩放）和常规字重（400）、同一种文字颜色，中间没有分隔线。
+- 卡片左边框显示竖排分类标签栏，可点击按分类筛选待办。
 - 方形勾选框：未完成为细边框空框；完成后为浅灰底 + 灰色对勾 + 删除线，视觉克制不抢眼。
 - 置顶任务左侧显示细竖线与淡底标识；悬停或聚焦时右侧操作按钮滑入。
 - 默认字号 12.5px，可在设置中调整为 10.5–16px；字体可在系统默认 / 微软雅黑 / 宋体 / 等宽之间切换。
@@ -36,12 +37,22 @@
 - 空白待办固定排在列表最下方；填写内容后按正常规则排序（未完成 → 置顶 → 最新在前）。
 - 需要每日重复时，新建并填写后在条目右侧点循环图标设为「每日必做」，再点可改回单次待办。
 
+### 分类标签
+
+- 卡片左侧边框显示竖排分类标签：默认预置「全部 / 学习 / 日常」；点击某个分类标签即可筛选对应待办，再点一次或点「全部」恢复显示全部。
+- 设置面板「分类标签」区域可自定义添加 / 删除标签：最多 12 个，单个标签最长 8 个字符，自动去重；默认预置「学习」「日常」。
+- 每条待办在悬停（或置顶常显）时点标签图标，可为该条设置或清除分类；已有分类的条目图标保持高亮。
+- 在某个分类筛选下点击右上角 `+` 新建的待办会自动带上当前分类。
+- 删除某个标签时，会同时清空所有待办上的该分类并自动回到「全部」。
+- 标签列表保存在 `settings.json` 的 `tags` 字段，每条待办的分类保存在 `todos.json` 的 `tag` 字段；旧数据没有 `tag` 时按未分类处理。
+
 ### 设置面板
 
 点顶栏右上角的设置图标打开；点击面板外、按 `Esc`、收起胶囊或窗口失焦时自动关闭。
 
 - **字体**：系统默认 / 微软雅黑 / 宋体 / 等宽。
 - **字号**：滑块调节 10.5–16px，实时应用到整个界面。
+- **分类标签**：管理自定义分类标签（默认「学习」「日常」），支持添加 / 删除，添加后显示在卡片左侧并可筛选待办。
 - **背景不透明度**：滑块 45%–100%，拖动实时生效；松开滑块立即写入 `settings.json`，拖动过程有 150ms 防抖；同时镜像到 `localStorage`，设置文件丢失/损坏时用镜像恢复并补写；窗口失焦/隐藏时也会把未落盘改动刷盘。
 - **窗口尺寸**：可设置宽度 280–560、高度 360–760（逻辑像素），修改后立即生效并自动保持在当前显示器内；重启后沿用上次尺寸。胶囊尺寸固定为 `112×48`，始终锚定在卡片窗口右上角。
 - **卡片边框弧度**：滑块 0–24px，拖动实时应用到卡片、设置面板与提示条，默认 `0px`（直角）；150ms 防抖写入 `settings.json`。
@@ -125,7 +136,7 @@
 ```bash
 npm install
 npm run dev      # 开发模式
-npm test         # 每日重置等纯逻辑单元测试（node:test，19 条）
+npm test         # 每日重置等纯逻辑单元测试（node:test，20 条）
 npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/nsis/）
 ```
 
@@ -148,13 +159,14 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
   "window_width": 336.0,
   "window_height": 456.0,
   "card_radius": 0.0,
-  "capsule_radius": 0.0
+  "capsule_radius": 0.0,
+  "tags": ["学习", "日常"]
 }
 ```
 
 - `font_family` 取值：`system`（默认）、`yahei`、`song`、`mono`。
 - `font_size` 范围 10.5–16；`window_width` 范围 280–560；`window_height` 范围 360–760；`card_radius` 与 `capsule_radius` 范围 0–24，越界值会自动收敛。旧版单一 `border_radius` 字段读取时会映射为卡片弧度。
-- 前端 `localStorage` 同时保留 `todolite.opacity`、`todolite.autostart`、`todolite.fontFamily`、`todolite.fontSize`、`todolite.windowWidth`、`todolite.windowHeight`、`todolite.cardRadius`、`todolite.capsuleRadius` 镜像（旧 `todolite.borderRadius` 作为迁移兜底），用于 `settings.json` 丢失/损坏时兜底恢复。
+- 前端 `localStorage` 同时保留 `todolite.opacity`、`todolite.autostart`、`todolite.fontFamily`、`todolite.fontSize`、`todolite.windowWidth`、`todolite.windowHeight`、`todolite.cardRadius`、`todolite.capsuleRadius`、`todolite.tags` 镜像（旧 `todolite.borderRadius` 作为迁移兜底），用于 `settings.json` 丢失/损坏时兜底恢复。
 
 待办文件示例：
 
@@ -167,7 +179,8 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
     "pinned": false,
     "createdAt": 1766450000000,
     "repeat": "daily",
-    "doneOn": "2026-12-23"
+    "doneOn": "2026-12-23",
+    "tag": "日常"
   },
   {
     "id": "m4x1a2b3d",
@@ -188,6 +201,7 @@ npm run build    # 打包（NSIS 安装包在 src-tauri/target/release/bundle/ns
 | `repeat` | `"daily"` 表示每日任务；`null` 或不写表示单次待办 |
 | `doneOn` | 每日任务最近一次完成日期，格式 `YYYY-MM-DD`，**按本地时区计算** |
 | `done` | 单次待办：是否已完成，跨天保留；每日任务：`done === (doneOn === 今天)`，启动与跨天时会自动校正并回写 |
+| `tag` | 可选分类标签名（对应 `settings.json` 的 `tags` 中的一项）；不写或 `null` 表示未分类 |
 
 - 写入使用「临时文件 + 重命名」的原子写；Rust 侧串行化保存，避免快速连续操作互相覆盖。
 - 损坏的 JSON 不会被静默覆盖：解析失败时先把原文件复制为 `todos.corrupt-<时间戳>.json`，弹出提示后从空列表开始；若备份失败，或文件因权限等原因读不出来，则**暂停保存**（界面上的临时修改不会落盘），避免覆盖原文件。
@@ -229,8 +243,8 @@ TodoLite/
 - **界面令牌**：`--app-font`、`--font-size`、`--card-radius` 与 `--capsule-radius` 由设置面板写入，界面各层字号按基准字号相对缩放，卡片/设置面板/提示条共用卡片圆角，胶囊使用独立圆角；扁平风格无描边无投影。
 - **每日重置是纯函数**（`src/logic.js` 的 `normalizeTodos` / `toggleTodo`）；`tests/logic.test.cjs` 覆盖当日完成次日恢复、连续多天、旧数据兼容、幂等、排序、清除与导入合并边界。
 - **跨天入口统一**：`main.js` 的 `ensureToday()` 在定时器、窗口 focus / visibilitychange、以及点击操作前调用，避免零点后第一次操作使用昨天的 `todayKey`。
-- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`、`runtime_info`、`get_ui_state`、`set_opacity`、`set_typography`、`set_corner_radii`、`set_window_size`、`set_autostart`、`hide_window`、`collapse_window`、`expand_window`。
-- **设置持久化**：`settings.json` 原子写，保存不透明度、字体、字号、卡片与胶囊边框弧度、窗口宽高与开机自启；不透明度/字体/圆角拖动时 150ms 防抖，松开滑块或切换字体时立即落盘；前端 `localStorage` 镜像兜底；开机自启由 `tauri-plugin-autostart` 在 Rust 侧维护并在每次启动时同步。
+- **Rust 命令**：`load_todos`、`save_todos`、`export_todos`、`reveal_export`、`runtime_info`、`get_ui_state`、`set_opacity`、`set_typography`、`set_tags`、`set_corner_radii`、`set_window_size`、`set_autostart`、`hide_window`、`collapse_window`、`expand_window`。
+- **设置持久化**：`settings.json` 原子写，保存不透明度、字体、字号、分类标签、卡片与胶囊边框弧度、窗口宽高与开机自启；不透明度/字体/圆角拖动时 150ms 防抖，松开滑块或切换字体时立即落盘；前端 `localStorage` 镜像兜底；开机自启由 `tauri-plugin-autostart` 在 Rust 侧维护并在每次启动时同步。
 - **隐藏到托盘**：首次显示走 Win32 `SW_SHOWNOACTIVATE` 不经过 Tao 的 visible 标记，因此隐藏统一走 Win32 `SW_HIDE`，托盘/快捷键切换时再按可见性显示，避免 hide 后立即被置底操作重新显示。
 - **窗口尺寸**：`set_window_size` 收敛到 280–560 × 360–760，立即调整窗口并把窗口收回当前显示器内（保留边距）；启动定位、默认位置与展开窗口都按保存的卡片尺寸计算。
 - **权限**：前端只用到 `core:default`、`core:window:allow-start-dragging`、`core:window:allow-close`；托盘、快捷键、自启、窗口几何与设置都在 Rust 侧处理。

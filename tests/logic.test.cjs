@@ -167,6 +167,7 @@ test("createTodo builds the persisted shape for both kinds", () => {
       createdAt: 5,
       repeat: "daily",
       doneOn: null,
+      tag: null,
     }
   );
   const once = L.createTodo("交周报", { id: "b", daily: false, createdAt: 6 });
@@ -264,9 +265,26 @@ test("mergeImportedTodos adds valid new items and skips duplicates or invalid ro
     createdAt: 10,
     repeat: null,
     doneOn: null,
+    tag: null,
   });
   assert.equal(merged[2].repeat, "daily");
   assert.equal(merged[2].doneOn, DAY1);
   // Original array must not be mutated.
   assert.equal(existing.length, 1);
+});
+
+test("todo tags are cleaned on creation and preserved on import", () => {
+  const created = L.createTodo("读书", {
+    id: "t1",
+    daily: false,
+    createdAt: 1,
+    tag: "  学习  ",
+  });
+  assert.equal(created.tag, "学习");
+  const noTag = L.createTodo("散步", { id: "t2", daily: false, createdAt: 2 });
+  assert.equal(noTag.tag, null);
+  const { merged } = L.mergeImportedTodos([], [
+    { id: "t3", text: "背书", tag: " 日常 " },
+  ]);
+  assert.equal(merged[0].tag, "日常");
 });

@@ -71,6 +71,13 @@
     }
   }
 
+  function cleanTag(value) {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return Array.from(trimmed).slice(0, 8).join("");
+  }
+
   /** A brand-new todo object in the persisted shape. */
   function createTodo(text, options) {
     const opts = options || {};
@@ -83,6 +90,7 @@
       createdAt: opts.createdAt,
       repeat: daily ? "daily" : null,
       doneOn: null,
+      tag: cleanTag(opts.tag),
     };
   }
 
@@ -149,6 +157,7 @@
         createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
         repeat: raw.repeat === "daily" ? "daily" : null,
         doneOn: typeof raw.doneOn === "string" ? raw.doneOn : null,
+        tag: cleanTag(raw.tag),
       });
       added += 1;
     }

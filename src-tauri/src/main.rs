@@ -87,6 +87,9 @@ struct Todo {
     /// Local day key ("YYYY-MM-DD") on which a daily task was last completed.
     #[serde(default)]
     done_on: Option<String>,
+    /// Optional custom category tag (e.g. "学习"), stored on the todo itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tag: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
@@ -119,6 +122,9 @@ struct Settings {
     card_radius: f64,
     #[serde(default = "default_capsule_radius")]
     capsule_radius: f64,
+    /// Custom category tags shown on the card's left border.
+    #[serde(default = "default_tags")]
+    tags: Vec<String>,
 }
 
 fn default_opacity() -> f64 {
@@ -153,6 +159,28 @@ fn default_capsule_radius() -> f64 {
     DEFAULT_CAPSULE_RADIUS
 }
 
+fn default_tags() -> Vec<String> {
+    vec!["学习".to_string(), "日常".to_string()]
+}
+
+const MAX_TAGS: usize = 12;
+const MAX_TAG_CHARS: usize = 8;
+
+fn normalize_tags(raw: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw {
+        let trimmed: String = item.trim().chars().take(MAX_TAG_CHARS).collect();
+        if trimmed.is_empty() || out.iter().any(|existing| existing == &trimmed) {
+            continue;
+        }
+        out.push(trimmed);
+        if out.len() >= MAX_TAGS {
+            break;
+        }
+    }
+    out
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -164,6 +192,7 @@ impl Default for Settings {
             window_height: WINDOW_H,
             card_radius: DEFAULT_CARD_RADIUS,
             capsule_radius: DEFAULT_CAPSULE_RADIUS,
+            tags: default_tags(),
         }
     }
 }
@@ -183,6 +212,7 @@ struct UiState {
     window_height: f64,
     card_radius: f64,
     capsule_radius: f64,
+    tags: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -346,6 +376,7 @@ fn load_settings(app: &AppHandle) -> Settings {
         settings.capsule_radius = DEFAULT_CAPSULE_RADIUS;
     }
     settings.capsule_radius = settings.capsule_radius.clamp(MIN_RADIUS, MAX_RADIUS);
+    settings.tags = normalize_tags(settings.tags);
     settings
 }
 
@@ -398,6 +429,7 @@ fn get_ui_state(app: AppHandle) -> UiState {
         window_height: settings.window_height,
         card_radius: settings.card_radius,
         capsule_radius: settings.capsule_radius,
+        tags: settings.tags,
     }
 }
 
@@ -425,6 +457,14 @@ fn set_typography(app: AppHandle, family: String, size: f64) -> Result<(), Strin
         _ => default_font_family(),
     };
     settings.font_size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    save_settings(&app, &settings)
+}
+
+/// Persist the custom category tags chosen in the settings panel.
+#[tauri::command]
+fn set_tags(app: AppHandle, tags: Vec<String>) -> Result<(), String> {
+    let mut settings = load_settings(&app);
+    settings.tags = normalize_tags(tags);
     save_settings(&app, &settings)
 }
 
@@ -1100,6 +1140,7 @@ fn main() {
             get_ui_state,
             set_opacity,
             set_typography,
+            set_tags,
             set_corner_radii,
             set_window_size,
             set_autostart,

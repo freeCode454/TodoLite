@@ -9,6 +9,7 @@
   <body>
     <div class="shell">
       <div class="card">
+        <nav id="tag-rail" class="tag-rail" aria-label="分类标签" hidden></nav>
         <header class="topbar" data-tauri-drag-region>
           <div class="title-wrap" data-tauri-drag-region>
             <h1 data-tauri-drag-region>今日待办</h1>
@@ -78,8 +79,8 @@
               <circle cx="12" cy="12" r="9" />
               <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
             </svg>
-            <p>今天还没有待办</p>
-            <span>点右上角 + 新建一项，双击填写内容</span>
+            <p id="empty-title">今天还没有待办</p>
+            <span id="empty-hint">点右上角 + 新建一项，双击填写内容</span>
           </div>
         </main>
       </div>
@@ -137,6 +138,28 @@
             <div class="range-hint">
               <span>小</span>
               <span>大</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-block">
+            <div class="settings-head">
+              <span class="settings-title">分类标签</span>
+              <span class="settings-value">显示在卡片左侧</span>
+            </div>
+            <div id="settings-tag-list" class="tag-chip-list"></div>
+            <div class="tag-add-row">
+              <input
+                id="tag-input"
+                class="tag-input"
+                type="text"
+                maxlength="8"
+                placeholder="输入标签名，如 学习"
+                spellcheck="false"
+                aria-label="新分类标签"
+              />
+              <button id="tag-add-btn" class="tag-add-btn" type="button">添加</button>
             </div>
           </div>
         </section>
@@ -284,6 +307,8 @@
           />
         </section>
       </div>
+
+      <div id="tag-menu" class="tag-menu" role="menu" aria-label="选择分类标签" hidden></div>
 
       <div id="toast" class="toast">
         <span id="toast-text" class="toast-text" role="status" aria-live="polite"></span>

@@ -264,39 +264,59 @@ body.ready .list-wrap {
 }
 
 .tag-tab {
+  position: relative;
+  isolation: isolate;
   flex: 0 0 auto;
   width: fit-content;
   max-width: 58px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--tag-border);
+  border: 0;
   border-radius: 0;
-  background: var(--tag-bg);
+  background: transparent;
   color: var(--tag-fg);
   font: inherit;
   font-size: calc(var(--font-size) - 2px);
-  line-height: 26px;
+  line-height: 28px;
   white-space: nowrap;
   text-align: center;
   text-overflow: ellipsis;
   overflow: hidden;
   cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+/* 标签底色与描边的透明度跟主卡片背景使用同一变量并同步变化 */
+.tag-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--tag-border);
+  background: var(--tag-bg);
+  opacity: var(--widget-opacity, 1);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
-  transition: background 0.16s ease, color 0.16s ease,
-    border-color 0.16s ease;
+  transition: background 0.16s ease, border-color 0.16s ease,
+    opacity 0.18s ease;
 }
 
 .tag-tab:hover {
-  background: var(--tag-active-bg);
-  border-color: var(--tag-active-border);
   color: var(--tag-active-fg);
 }
 
-.tag-tab.active {
+.tag-tab:hover::before {
   background: var(--tag-active-bg);
   border-color: var(--tag-active-border);
+}
+
+.tag-tab.active {
   color: var(--tag-active-fg);
+}
+
+.tag-tab.active::before {
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
 }
 
 /* ---------- 顶栏 ---------- */

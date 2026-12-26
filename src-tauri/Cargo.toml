@@ -1,6 +1,6 @@
 [package]
 name = "todolite"
-version = "0.7.0"
+version = "0.7.1"
 description = "A lightweight desktop todo widget"
 authors = ["you"]
 edition = "2021"

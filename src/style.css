@@ -44,6 +44,13 @@
   /* ---- 实心元素（添加按钮 / 勾选态） ---- */
 
   /* ---- 浮层（提示条 / 设置面板） ---- */
+  --tag-bg: rgba(255, 255, 255, 0.82);
+  --tag-border: rgba(0, 0, 0, 0.08);
+  --tag-fg: var(--muted);
+  --tag-active-bg: #ffffff;
+  --tag-active-border: rgba(0, 0, 0, 0.18);
+  --tag-active-fg: var(--text);
+
   --toast-bg: rgba(255, 255, 255, 0.86);
   --toast-fg: var(--text);
   --toast-border: rgba(0, 0, 0, 0.08);
@@ -102,6 +109,13 @@
     --input-focus-ring: rgba(255, 255, 255, 0.07);
     --scrollbar: rgba(255, 255, 255, 0.22);
 
+
+    --tag-bg: rgba(48, 48, 52, 0.86);
+    --tag-border: rgba(255, 255, 255, 0.12);
+    --tag-fg: var(--muted);
+    --tag-active-bg: rgba(74, 74, 78, 0.96);
+    --tag-active-border: rgba(255, 255, 255, 0.24);
+    --tag-active-fg: var(--text);
 
     --toast-bg: rgba(50, 50, 54, 0.9);
     --toast-fg: #f5f5f7;
@@ -178,30 +192,32 @@ body.ready .list-wrap {
   }
 }
 
-/* 卡片的“玻璃”只作用在背景层：文字/控件永远保持完整不透明度 */
+/* 卡片的“玻璃”只作用在主面板背景层：标签贴纸挂在面板左侧外缘 */
 .card {
   position: relative;
-  isolation: isolate;
   height: 100%;
   display: flex;
   flex-direction: row;
-  border-radius: var(--card-radius);
   background: transparent;
-  overflow: hidden;
+  overflow: visible;
   transform-origin: top right;
   transition: opacity 0.24s ease 0.04s, transform var(--morph-ms) var(--ease-out);
   will-change: opacity, transform;
 }
 
 .card-main {
+  position: relative;
+  isolation: isolate;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
+  border-radius: var(--card-radius);
+  overflow: hidden;
 }
 
-.card::before {
+.card-main::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -212,17 +228,16 @@ body.ready .list-wrap {
   transition: opacity 0.18s ease;
 }
 
-/* ---------- 左侧分类标签栏 ---------- */
+/* ---------- 左侧分类标签（悬浮贴在主面板左缘外） ---------- */
 .tag-rail {
   flex: 0 0 auto;
   align-self: stretch;
   width: fit-content;
-  max-width: 52px;
+  max-width: 62px;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  padding: 4px 0 4px 4px;
-  border-right: 1px solid var(--line);
+  align-items: flex-end;
+  padding: 6px 2px 4px 0;
   background: transparent;
   overflow: hidden;
 }
@@ -236,8 +251,8 @@ body.ready .list-wrap {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
+  align-items: flex-end;
+  gap: 5px;
   padding-bottom: 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -250,60 +265,68 @@ body.ready .list-wrap {
 
 .tag-tab {
   flex: 0 0 auto;
-  width: 100%;
-  max-width: 48px;
-  height: 24px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
+  width: fit-content;
+  max-width: 58px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--tag-border);
+  border-radius: 6px;
+  background: var(--tag-bg);
+  color: var(--tag-fg);
   font: inherit;
-  font-size: calc(var(--font-size) - 2.5px);
-  line-height: 24px;
+  font-size: calc(var(--font-size) - 2px);
+  line-height: 26px;
   white-space: nowrap;
   text-align: center;
-  overflow: hidden;
   text-overflow: ellipsis;
+  overflow: hidden;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  transition: background 0.16s ease, color 0.16s ease,
+    border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .tag-tab:hover {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
+  color: var(--tag-active-fg);
 }
 
 .tag-tab.active {
-  background: var(--accent-soft);
-  color: var(--text);
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
+  color: var(--tag-active-fg);
   box-shadow: inset 2px 0 0 var(--muted);
 }
 
 .tag-rail-add {
   flex: 0 0 auto;
-  align-self: center;
-  width: 24px;
-  height: 24px;
+  align-self: flex-end;
+  width: 28px;
+  height: 28px;
   margin-top: 2px;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid var(--tag-border);
+  border-radius: 6px;
+  background: var(--tag-bg);
+  color: var(--tag-fg);
   font: inherit;
   font-size: calc(var(--font-size) + 2px);
   line-height: 1;
   display: grid;
   place-items: center;
   cursor: pointer;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
   transition: background 0.16s ease, color 0.16s ease,
-    transform 0.16s var(--ease-out);
+    border-color 0.16s ease, transform 0.16s var(--ease-out);
 }
 
 .tag-rail-add:hover {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
+  color: var(--tag-active-fg);
 }
 
 .tag-rail-add:active {

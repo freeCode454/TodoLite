@@ -44,6 +44,13 @@
   /* ---- 实心元素（添加按钮 / 勾选态） ---- */
 
   /* ---- 浮层（提示条 / 设置面板） ---- */
+  --tag-bg: rgba(255, 255, 255, 0.82);
+  --tag-border: rgba(0, 0, 0, 0.08);
+  --tag-fg: var(--muted);
+  --tag-active-bg: #ffffff;
+  --tag-active-border: rgba(0, 0, 0, 0.18);
+  --tag-active-fg: var(--text);
+
   --toast-bg: rgba(255, 255, 255, 0.86);
   --toast-fg: var(--text);
   --toast-border: rgba(0, 0, 0, 0.08);
@@ -102,6 +109,13 @@
     --input-focus-ring: rgba(255, 255, 255, 0.07);
     --scrollbar: rgba(255, 255, 255, 0.22);
 
+
+    --tag-bg: rgba(48, 48, 52, 0.86);
+    --tag-border: rgba(255, 255, 255, 0.12);
+    --tag-fg: var(--muted);
+    --tag-active-bg: rgba(74, 74, 78, 0.96);
+    --tag-active-border: rgba(255, 255, 255, 0.24);
+    --tag-active-fg: var(--text);
 
     --toast-bg: rgba(50, 50, 54, 0.9);
     --toast-fg: #f5f5f7;
@@ -178,15 +192,14 @@ body.ready .list-wrap {
   }
 }
 
-/* 分类栏与主内容区各自使用相同的背景与透明度设置，并保持同步 */
+/* 卡片的“玻璃”只作用在主面板背景层：标签贴纸挂在面板左侧外缘 */
 .card {
   position: relative;
   height: 100%;
   display: flex;
   flex-direction: row;
-  border-radius: var(--card-radius);
   background: transparent;
-  overflow: hidden;
+  overflow: visible;
   transform-origin: top right;
   transition: opacity 0.24s ease 0.04s, transform var(--morph-ms) var(--ease-out);
   will-change: opacity, transform;
@@ -204,10 +217,6 @@ body.ready .list-wrap {
   overflow: hidden;
 }
 
-.card.has-tags .card-main {
-  border-radius: 0 var(--card-radius) var(--card-radius) 0;
-}
-
 .card-main::before {
   content: "";
   position: absolute;
@@ -215,15 +224,12 @@ body.ready .list-wrap {
   z-index: -1;
   border-radius: inherit;
   background: var(--card-sheen), var(--card-bg);
-  background-attachment: fixed;
   opacity: var(--widget-opacity, 1);
   transition: opacity 0.18s ease;
 }
 
 /* ---------- 左侧分类标签（悬浮贴在主面板左缘外） ---------- */
 .tag-rail {
-  position: relative;
-  isolation: isolate;
   flex: 0 0 auto;
   align-self: stretch;
   width: fit-content;
@@ -231,22 +237,9 @@ body.ready .list-wrap {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding: 6px 0 4px 4px;
-  border-radius: var(--card-radius) 0 0 var(--card-radius);
+  padding: 6px 2px 4px 0;
   background: transparent;
   overflow: hidden;
-}
-
-.tag-rail::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--card-sheen), var(--card-bg);
-  background-attachment: fixed;
-  opacity: var(--widget-opacity, 1);
-  transition: opacity 0.18s ease;
 }
 
 .tag-rail[hidden] {
@@ -276,10 +269,10 @@ body.ready .list-wrap {
   max-width: 58px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--tag-border);
   border-radius: 0;
-  background: var(--pin-bg);
-  color: var(--muted);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
   font: inherit;
   font-size: calc(var(--font-size) - 2px);
   line-height: 26px;
@@ -288,20 +281,22 @@ body.ready .list-wrap {
   text-overflow: ellipsis;
   overflow: hidden;
   cursor: pointer;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
   transition: background 0.16s ease, color 0.16s ease,
     border-color 0.16s ease;
 }
 
 .tag-tab:hover {
-  background: var(--hover);
-  border-color: var(--line-strong);
-  color: var(--text);
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
+  color: var(--tag-active-fg);
 }
 
 .tag-tab.active {
-  background: var(--accent-soft);
-  border-color: var(--line-strong);
-  color: var(--text);
+  background: var(--tag-active-bg);
+  border-color: var(--tag-active-border);
+  color: var(--tag-active-fg);
 }
 
 /* ---------- 顶栏 ---------- */
